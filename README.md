@@ -9,7 +9,7 @@ Poco F7 yang sudah di-root, termasuk ROM HyperOS Global.
 > whitelist path, validasi nilai, backup nilai asli, dan tombol pulihkan.
 > Tetap siapkan backup dan cara masuk recovery/fastboot sebelum bereksperimen.
 
-## Fitur v1.1.0
+## Fitur v1.1.1
 
 - Deteksi status root (`su`), SELinux, model perangkat, ROM (`Build.DISPLAY`),
   dan versi kernel.

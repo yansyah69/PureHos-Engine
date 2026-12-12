@@ -1,6 +1,6 @@
 {
-  "versionName": "1.1.0",
-  "versionCode": 17,
-  "apkUrl": "https://github.com/yansyah69/PureHos-Engine/releases/download/v1.1.0/PureHosEngine-v1.1.0.apk",
-  "notes": "Navbar menjadi halaman: Engine hanya PureHos Engine, Status perangkat, Monitoring CPU."
+  "versionName": "1.1.1",
+  "versionCode": 18,
+  "apkUrl": "https://github.com/yansyah69/PureHos-Engine/releases/download/v1.1.1/PureHosEngine-v1.1.1.apk",
+  "notes": "LMK dijaga layanan latar depan, deteksi bypass charging diperluas."
 }

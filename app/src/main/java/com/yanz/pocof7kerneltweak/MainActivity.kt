@@ -810,7 +810,11 @@ private fun KernelTweakScreen() {
                             "Mengatur tekanan memori bebas untuk lmkd Android. " +
                                 "Saat ini min_free=${systemTweaks?.minFreeKb ?: "-"} KB, " +
                                 "watermark=${systemTweaks?.watermarkScaleFactor ?: "-"}, " +
-                                "vfs_cache_pressure=${systemTweaks?.vfsCachePressure ?: "-"}."
+                                "vfs_cache_pressure=${systemTweaks?.vfsCachePressure ?: "-"}. " +
+                                "Preset aktif: " +
+                                (KernelRepository.lmkPreset(context) ?: "belum dipilih") +
+                                ". HyperOS mengembalikan watermark, jadi preset " +
+                                "dijaga ulang setiap 3 detik oleh layanan."
                         )
                         Spacer(Modifier.height(8.dp))
                         Row(
@@ -826,8 +830,21 @@ private fun KernelTweakScreen() {
                                     shape = RoundedCornerShape(50),
                                     enabled = current.rootAvailable,
                                     onClick = {
-                                        runAction("LMK preset $preset diterapkan.") {
-                                            val ok = KernelRepository.applyLmkPreset(preset)
+                                        val svc = Intent(
+                                            context, FrequencyLockService::class.java
+                                        )
+                                        if (Build.VERSION.SDK_INT >=
+                                            Build.VERSION_CODES.O
+                                        ) {
+                                            context.startForegroundService(svc)
+                                        } else {
+                                            context.startService(svc)
+                                        }
+                                        runAction(
+                                            "LMK preset $preset diterapkan dan " +
+                                                "dijaga layanan latar depan."
+                                        ) {
+                                            val ok = KernelRepository.applyLmkPreset(context, preset)
                                             systemTweaks =
                                                 KernelRepository.readSystemTweaks()
                                             ok

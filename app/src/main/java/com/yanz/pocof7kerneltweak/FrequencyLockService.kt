@@ -29,10 +29,19 @@ class FrequencyLockService : Service() {
             running = true
             thread(name = "frequency-lock") {
                 while (running) {
-                    if (!KernelRepository.frequencyLockEnabled(applicationContext)) {
+                    val lockOn =
+                        KernelRepository.frequencyLockEnabled(applicationContext)
+                    val lmkOn =
+                        KernelRepository.lmkPreset(applicationContext) != null
+                    if (!lockOn && !lmkOn) {
                         break
                     }
-                    KernelRepository.applyLockedFrequencies(applicationContext)
+                    if (lockOn) {
+                        KernelRepository.applyLockedFrequencies(applicationContext)
+                    }
+                    if (lmkOn) {
+                        KernelRepository.enforceLmk(applicationContext)
+                    }
                     KernelRepository.thermalGuardTick(applicationContext)
                     updateNotification()
                     try {

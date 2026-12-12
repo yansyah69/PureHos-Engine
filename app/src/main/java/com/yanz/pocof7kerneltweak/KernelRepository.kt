@@ -176,7 +176,14 @@ object KernelRepository {
         "/sys/class/power_supply/battery/input_suspend" to "1",
         "/sys/class/power_supply/battery/batt_slate_mode" to "1",
         "/sys/class/qcom-battery/restricted_charging" to "1",
-        "/sys/class/power_supply/battery/store_mode" to "1"
+        "/sys/class/power_supply/battery/store_mode" to "1",
+        "/sys/class/power_supply/battery/charge_disable" to "1",
+        "/sys/class/power_supply/battery/disable_charging" to "1",
+        "/sys/class/power_supply/battery/charging_disable" to "1",
+        "/sys/class/power_supply/battery/batt_charge_disable" to "1",
+        "/sys/class/power_supply/usb/input_suspend" to "1",
+        "/sys/class/power_supply/usb/charging_enabled" to "0",
+        "/sys/class/power_supply/battery/charge_control_limit" to "0"
     )
 
     fun readSystemTweaks(): SystemTweaks {
@@ -209,16 +216,43 @@ object KernelRepository {
      * lmkd, whose aggressiveness follows free-memory pressure, so these
      * are the effective knobs exposed to root.
      */
-    fun applyLmkPreset(preset: String): Boolean {
-        val (minFree, watermark, vfs) = when (preset) {
-            "Ringan" -> Triple(8192, 10, 50)
-            "Agresif" -> Triple(65536, 200, 200)
-            else -> Triple(32768, 100, 100) // Seimbang
-        }
-        val ok = writeVm("/proc/sys/vm/min_free_kbytes", minFree) &&
-            writeVm("/proc/sys/vm/watermark_scale_factor", watermark) &&
-            writeVm("/proc/sys/vm/vfs_cache_pressure", vfs)
+    private fun lmkValues(preset: String): Triple<Int, Int, Int> = when (preset) {
+        "Ringan" -> Triple(8192, 10, 50)
+        "Agresif" -> Triple(65536, 200, 200)
+        else -> Triple(32768, 100, 100) // Seimbang
+    }
+
+    fun lmkPreset(context: Context): String? =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("lmk_preset", null)
+
+    fun applyLmkPreset(context: Context, preset: String): Boolean {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("lmk_preset", preset).apply()
+        val ok = enforceLmk(context)
         AppLog.log("lmk", "Preset $preset diterapkan=$ok")
+        return ok
+    }
+
+    /**
+     * HyperOS reverts watermark_scale_factor to 10 (seen in diagnostics:
+     * preset Seimbang wrote 100, readback later showed 10). The lock
+     * service calls this every cycle and rewrites only drifted values.
+     */
+    fun enforceLmk(context: Context): Boolean {
+        val preset = lmkPreset(context) ?: return false
+        val (minFree, watermark, vfs) = lmkValues(preset)
+        var ok = true
+        val targets = listOf(
+            "/proc/sys/vm/min_free_kbytes" to minFree,
+            "/proc/sys/vm/watermark_scale_factor" to watermark,
+            "/proc/sys/vm/vfs_cache_pressure" to vfs
+        )
+        for ((path, value) in targets) {
+            if (RootShell.read(path)?.toIntOrNull() != value) {
+                val written = writeVm(path, value)
+                AppLog.log("lmk", "$path -> $value ok=$written")
+                ok = ok && written
+            }
+        }
         return ok
     }
 
@@ -797,6 +831,13 @@ object KernelRepository {
         sb.append("power_supply=${RootShell.listDir("/sys/class/power_supply")}\n")
         bypassCandidates.keys.forEach { node ->
             sb.append("$node=${RootShell.read(node)}\n")
+        }
+        for (psy in listOf("battery", "usb", "wireless")) {
+            val dir = "/sys/class/power_supply/$psy"
+            sb.append("[$dir]\n")
+            RootShell.listDir(dir).forEach { entry ->
+                sb.append("$entry=${RootShell.read("$dir/$entry")}\n")
+            }
         }
 
         section("Sistem (root, read-only)")
