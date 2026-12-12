@@ -12,6 +12,10 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.foundation.clickable
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
@@ -132,6 +136,13 @@ private fun KernelTweakScreen() {
     var showAllThermal by remember { mutableStateOf(false) }
     var updateInfo by remember { mutableStateOf<UpdateChecker.UpdateInfo?>(null) }
     var updateChecked by remember { mutableStateOf(false) }
+    var systemTweaks by remember { mutableStateOf<SystemTweaks?>(null) }
+    var panicSeconds by remember { mutableStateOf(10f) }
+    var panicOnOops by remember { mutableStateOf(false) }
+    var bypassCharging by remember { mutableStateOf(false) }
+    var selectedNav by remember { mutableStateOf("Engine") }
+    val scrollState = rememberScrollState()
+    val sectionOffsets = remember { mutableStateMapOf<String, Int>() }
     var diagnosticFile by remember { mutableStateOf<File?>(null) }
     val clipboard = LocalClipboardManager.current
     var frequencyLock by remember {
@@ -197,6 +208,18 @@ private fun KernelTweakScreen() {
         PureHosEngine.ensureLockServiceRunning(context)
     }
 
+    LaunchedEffect(state) {
+        if (state != null && systemTweaks == null) {
+            val tweaks = withContext(Dispatchers.IO) {
+                KernelRepository.readSystemTweaks()
+            }
+            systemTweaks = tweaks
+            tweaks.panicSeconds?.let { panicSeconds = it.toFloat() }
+            panicOnOops = tweaks.panicOnOops ?: false
+            bypassCharging = tweaks.bypassActive
+        }
+    }
+
     LaunchedEffect(state, monitoring, monitorIntervalSec) {
         val current = state ?: return@LaunchedEffect
         if (!monitoring) return@LaunchedEffect
@@ -243,6 +266,18 @@ private fun KernelTweakScreen() {
 
     Scaffold(
         containerColor = Color.Transparent,
+        bottomBar = {
+            FloatingGlassNavBar(
+                selected = selectedNav,
+                onSelect = { label ->
+                    selectedNav = label
+                    val offset = sectionOffsets[label] ?: 0
+                    scope.launch {
+                        scrollState.animateScrollTo(offset)
+                    }
+                }
+            )
+        },
         topBar = {
             TopAppBar(
                 title = { Text("PureHos Engine", fontWeight = FontWeight.Bold) },
@@ -256,8 +291,8 @@ private fun KernelTweakScreen() {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
+                .verticalScroll(scrollState)
+                .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 110.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             if (loading && state == null) {
@@ -276,7 +311,7 @@ private fun KernelTweakScreen() {
                     val engine = remember(current, frequencyLock, thermalGuard) {
                         PureHosEngine.status(context, current)
                     }
-                    SectionCard("PureHos Engine") {
+                    SectionCard("PureHos Engine", Modifier.onGloballyPositioned { sectionOffsets["Engine"] = it.positionInParent().y.toInt() }) {
                         InfoRow("Engine", if (engine.rootActive) "Aktif" else "Menunggu root")
                         InfoRow("Mode", engine.mode)
                         InfoRow(
@@ -322,7 +357,7 @@ private fun KernelTweakScreen() {
                         onIntervalChange = { monitorIntervalSec = it }
                     )
 
-                    SectionCard("Thermal") {
+                    SectionCard("Thermal", Modifier.onGloballyPositioned { sectionOffsets["Thermal"] = it.positionInParent().y.toInt() }) {
                         Text(
                             "Zona thermal kernel kamu, diurutkan dari yang terpanas. " +
                                 "Bagian ini read-only demi keamanan hardware; profil " +
@@ -454,7 +489,7 @@ private fun KernelTweakScreen() {
                         }
                     }
 
-                    SectionCard("Profil tweak") {
+                    SectionCard("Profil tweak", Modifier.onGloballyPositioned { sectionOffsets["Profil"] = it.positionInParent().y.toInt() }) {
                         Text(
                             "Profil hanya memakai governor dan frekuensi yang benar-benar " +
                                 "disediakan kernel kamu. Tidak ada frekuensi yang di-hardcode."
@@ -560,7 +595,7 @@ private fun KernelTweakScreen() {
                         }
                     }
 
-                    SectionCard("CPU cluster") {
+                    SectionCard("CPU cluster", Modifier.onGloballyPositioned { sectionOffsets["CPU"] = it.positionInParent().y.toInt() }) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
@@ -755,6 +790,108 @@ private fun KernelTweakScreen() {
                         }
                     }
 
+                                        SectionCard("Sistem & Daya") {
+                        Text("Low Memory Killer", fontWeight = FontWeight.Bold)
+                        Text(
+                            "Mengatur tekanan memori bebas untuk lmkd Android. " +
+                                "Saat ini min_free=${systemTweaks?.minFreeKb ?: "-"} KB, " +
+                                "watermark=${systemTweaks?.watermarkScaleFactor ?: "-"}, " +
+                                "vfs_cache_pressure=${systemTweaks?.vfsCachePressure ?: "-"}."
+                        )
+                        Spacer(Modifier.height(8.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            listOf("Ringan", "Seimbang", "Agresif").forEach { preset ->
+                                OutlinedButton(
+                                    modifier = Modifier.weight(1f),
+                                    contentPadding = PaddingValues(
+                                        horizontal = 4.dp, vertical = 8.dp
+                                    ),
+                                    shape = RoundedCornerShape(50),
+                                    enabled = current.rootAvailable,
+                                    onClick = {
+                                        runAction("LMK preset $preset diterapkan.") {
+                                            val ok = KernelRepository.applyLmkPreset(preset)
+                                            systemTweaks =
+                                                KernelRepository.readSystemTweaks()
+                                            ok
+                                        }
+                                    }
+                                ) {
+                                    Text(preset, maxLines = 1, softWrap = false, fontSize = 13.sp)
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(16.dp))
+                        Text("Kernel Panic", fontWeight = FontWeight.Bold)
+                        Text(
+                            "Reboot otomatis ${panicSeconds.toInt()} detik setelah " +
+                                "kernel panic (0 = tidak reboot). Aplikasi ini tidak " +
+                                "memicu panic sungguhan demi keamanan perangkat."
+                        )
+                        Slider(
+                            value = panicSeconds,
+                            onValueChange = { panicSeconds = it },
+                            valueRange = 0f..60f,
+                            steps = 59,
+                            enabled = current.rootAvailable
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text("Panic saat oops", Modifier.weight(1f))
+                            Switch(
+                                checked = panicOnOops,
+                                enabled = current.rootAvailable,
+                                onCheckedChange = { panicOnOops = it }
+                            )
+                        }
+                        Button(
+                            enabled = current.rootAvailable,
+                            onClick = {
+                                runAction("Pengaturan kernel panic diterapkan.") {
+                                    KernelRepository.setKernelPanic(
+                                        panicSeconds.toInt(), panicOnOops
+                                    )
+                                }
+                            }
+                        ) { Text("Terapkan kernel panic") }
+                        Spacer(Modifier.height(16.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Bypass Charging", fontWeight = FontWeight.Bold)
+                                Text(
+                                    systemTweaks?.bypassNode?.let {
+                                        "Node: $it"
+                                    } ?: "Node bypass tidak ditemukan di kernel ini. " +
+                                        "Kirim laporan diagnostik agar bisa disesuaikan."
+                                )
+                            }
+                            Switch(
+                                checked = bypassCharging,
+                                enabled = current.rootAvailable &&
+                                    systemTweaks?.bypassNode != null,
+                                onCheckedChange = { enabled ->
+                                    bypassCharging = enabled
+                                    runAction(
+                                        if (enabled) "Bypass charging aktif."
+                                        else "Bypass charging mati, pengisian normal."
+                                    ) {
+                                        KernelRepository.setBypassCharging(enabled)
+                                    }
+                                }
+                            )
+                        }
+                    }
+
                     SectionCard("Memori virtual") {
                         Text("vm.swappiness: ${swappiness.toInt()}")
                         Slider(
@@ -776,7 +913,7 @@ private fun KernelTweakScreen() {
                         ) { Text("Terapkan swappiness") }
                     }
 
-                    SectionCard("Log & Diagnostik") {
+                    SectionCard("Log & Diagnostik", Modifier.onGloballyPositioned { sectionOffsets["Log"] = it.positionInParent().y.toInt() }) {
                         Text(
                             "Untuk debugging langsung dari hape kamu: aktifkan kunci " +
                                 "frekuensi, turunkan frekuensi, tunggu sekitar 10 detik, " +
@@ -853,7 +990,7 @@ private fun KernelTweakScreen() {
                                 Modifier
                                     .fillMaxWidth()
                                     .height(240.dp)
-                                    .verticalScroll(rememberScrollState())
+                                    .verticalScroll(scrollState)
                                     .padding(12.dp)
                             ) {
                                 Text(
@@ -1103,14 +1240,18 @@ private fun ChartLegend(series: List<ChartSeries>) {
 }
 
 @Composable
-private fun SectionCard(title: String, content: @Composable () -> Unit) {
+private fun SectionCard(
+    title: String,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
     Card(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
         shape = RoundedCornerShape(28.dp),
         colors = CardDefaults.cardColors(
-            containerColor = Color.White.copy(alpha = 0.08f)
+            containerColor = Color.Black.copy(alpha = 0.42f)
         ),
-        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.14f)),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
         Column(Modifier.padding(18.dp)) {
@@ -1372,5 +1513,68 @@ private fun LiquidGlassBackground(content: @Composable () -> Unit) {
             )
         }
         content()
+    }
+}
+
+
+@Composable
+private fun FloatingGlassNavBar(
+    selected: String,
+    onSelect: (String) -> Unit
+) {
+    val items = listOf(
+        "Engine" to "⌂",
+        "Thermal" to "♨",
+        "Profil" to "⚙",
+        "CPU" to "▦",
+        "Log" to "☰"
+    )
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            modifier = Modifier
+                .background(
+                    Color.Black.copy(alpha = 0.55f),
+                    RoundedCornerShape(50)
+                )
+                .padding(horizontal = 8.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            items.forEach { (label, icon) ->
+                val isSelected = label == selected
+                Column(
+                    modifier = Modifier
+                        .background(
+                            if (isSelected) {
+                                Color(0xFFC4B5FD).copy(alpha = 0.9f)
+                            } else {
+                                Color.Transparent
+                            },
+                            RoundedCornerShape(50)
+                        )
+                        .clickable { onSelect(label) }
+                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        icon,
+                        color = if (isSelected) Color(0xFF1E1B2E) else Color.White,
+                        fontSize = 16.sp
+                    )
+                    Text(
+                        label,
+                        color = if (isSelected) Color(0xFF1E1B2E) else Color.White,
+                        fontSize = 11.sp,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+        }
     }
 }

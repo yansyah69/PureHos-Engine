@@ -41,6 +41,16 @@ data class KernelState(
     val coolingDevices: List<CoolingDevice> = emptyList()
 )
 
+data class SystemTweaks(
+    val minFreeKb: Int?,
+    val watermarkScaleFactor: Int?,
+    val vfsCachePressure: Int?,
+    val panicSeconds: Int?,
+    val panicOnOops: Boolean?,
+    val bypassNode: String?,
+    val bypassActive: Boolean
+)
+
 data class DeviceStats(
     val batteryPercent: Int?,
     val batteryTempCelsius: Double?,
@@ -158,6 +168,81 @@ object KernelRepository {
      * frequency, temperatures, and charge/discharge power in watts.
      * One batched sysfs read.
      */
+    // Bypass-charging nodes differ per vendor kernel. Each candidate maps
+    // to the value that means "charging bypassed / input suspended".
+    private val bypassCandidates = linkedMapOf(
+        "/sys/class/power_supply/battery/battery_charging_enabled" to "0",
+        "/sys/class/power_supply/battery/charging_enabled" to "0",
+        "/sys/class/power_supply/battery/input_suspend" to "1",
+        "/sys/class/power_supply/battery/batt_slate_mode" to "1",
+        "/sys/class/qcom-battery/restricted_charging" to "1",
+        "/sys/class/power_supply/battery/store_mode" to "1"
+    )
+
+    fun readSystemTweaks(): SystemTweaks {
+        val bypassNode = bypassCandidates.keys.firstOrNull {
+            RootShell.read(it) != null
+        }
+        return SystemTweaks(
+            minFreeKb = RootShell.read("/proc/sys/vm/min_free_kbytes")?.toIntOrNull(),
+            watermarkScaleFactor = RootShell.read(
+                "/proc/sys/vm/watermark_scale_factor"
+            )?.toIntOrNull(),
+            vfsCachePressure = RootShell.read(
+                "/proc/sys/vm/vfs_cache_pressure"
+            )?.toIntOrNull(),
+            panicSeconds = RootShell.read("/proc/sys/kernel/panic")?.toIntOrNull(),
+            panicOnOops = RootShell.read("/proc/sys/kernel/panic_on_oops")
+                ?.let { it == "1" },
+            bypassNode = bypassNode,
+            bypassActive = bypassNode?.let { node ->
+                RootShell.read(node) == bypassCandidates[node]
+            } ?: false
+        )
+    }
+
+    private fun writeVm(path: String, value: Int): Boolean =
+        RootShell.write(path, value.toString())
+
+    /**
+     * Low-memory-killer tuning through vm watermarks. Modern Android uses
+     * lmkd, whose aggressiveness follows free-memory pressure, so these
+     * are the effective knobs exposed to root.
+     */
+    fun applyLmkPreset(preset: String): Boolean {
+        val (minFree, watermark, vfs) = when (preset) {
+            "Ringan" -> Triple(8192, 10, 50)
+            "Agresif" -> Triple(65536, 200, 200)
+            else -> Triple(32768, 100, 100) // Seimbang
+        }
+        val ok = writeVm("/proc/sys/vm/min_free_kbytes", minFree) &&
+            writeVm("/proc/sys/vm/watermark_scale_factor", watermark) &&
+            writeVm("/proc/sys/vm/vfs_cache_pressure", vfs)
+        AppLog.log("lmk", "Preset $preset diterapkan=$ok")
+        return ok
+    }
+
+    fun setKernelPanic(seconds: Int, panicOnOops: Boolean): Boolean {
+        val ok = RootShell.write("/proc/sys/kernel/panic", seconds.toString()) &&
+            RootShell.write(
+                "/proc/sys/kernel/panic_on_oops",
+                if (panicOnOops) "1" else "0"
+            )
+        AppLog.log("panic", "panic=${seconds}s panic_on_oops=$panicOnOops ok=$ok")
+        return ok
+    }
+
+    fun setBypassCharging(enabled: Boolean): Boolean {
+        val node = bypassCandidates.keys.firstOrNull {
+            RootShell.read(it) != null
+        } ?: return false
+        val activeValue = bypassCandidates.getValue(node)
+        val inactiveValue = if (activeValue == "1") "0" else "1"
+        val ok = RootShell.write(node, if (enabled) activeValue else inactiveValue)
+        AppLog.log("bypass", "$node enabled=$enabled ok=$ok")
+        return ok
+    }
+
     fun readDeviceStats(context: Context): DeviceStats {
         val batteryBase = "/sys/class/power_supply/battery"
         val policyPaths = lockedFrequencies(context).keys.toList()
@@ -707,6 +792,12 @@ object KernelRepository {
             sb.append("${device.name} scheduler=${device.currentScheduler} available=${device.availableSchedulers}\n")
         }
         sb.append("swappiness=${state.swappiness}\n")
+        val tweaks = readSystemTweaks()
+        sb.append("systemTweaks=$tweaks\n")
+        sb.append("power_supply=${RootShell.listDir("/sys/class/power_supply")}\n")
+        bypassCandidates.keys.forEach { node ->
+            sb.append("$node=${RootShell.read(node)}\n")
+        }
 
         section("Sistem (root, read-only)")
         listOf(
