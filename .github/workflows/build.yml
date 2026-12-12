@@ -4,8 +4,6 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-  release:
-    types: [published]
 
 permissions:
   contents: write
@@ -16,6 +14,13 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
+      - name: Read version
+        id: version
+        run: |
+          VERSION=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "Version: $VERSION"
 
       - name: Setup JDK 17
         uses: actions/setup-java@v4
@@ -34,18 +39,18 @@ jobs:
       - name: Rename APK
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/debug/app-debug.apk dist/PureHosEngine-v0.7.2.apk
+          cp app/build/outputs/apk/debug/app-debug.apk "dist/PureHosEngine-v${{ steps.version.outputs.version }}.apk"
           ls -lh dist
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: PureHosEngine-v0.7.2
-          path: dist/PureHosEngine-v0.7.2.apk
+          name: PureHosEngine-v${{ steps.version.outputs.version }}
+          path: dist/*.apk
 
-      - name: Attach APK to release
-        if: github.event_name == 'release'
+      - name: Publish release with APK
         uses: softprops/action-gh-release@v2
         with:
-          files: dist/PureHosEngine-v0.7.2.apk
-          
+          tag_name: v${{ steps.version.outputs.version }}
+          name: PureHos Engine v${{ steps.version.outputs.version }}
+          files: dist/*.apk
