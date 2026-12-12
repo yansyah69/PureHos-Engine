@@ -41,6 +41,17 @@ data class KernelState(
     val coolingDevices: List<CoolingDevice> = emptyList()
 )
 
+data class DeviceStats(
+    val batteryPercent: Int?,
+    val batteryTempCelsius: Double?,
+    val cpuTempCelsius: Double?,
+    val cpuMaxMhz: Int?,
+    val powerWatt: Double?,
+    val currentMa: Int?,
+    val charging: Boolean,
+    val batteryStatus: String?
+)
+
 data class ThermalZone(
     val name: String,
     val type: String?,
@@ -142,6 +153,70 @@ object KernelRepository {
      * current-frequency and thermal nodes, not the full kernel state, so it
      * can run every second without hammering sysfs.
      */
+    /**
+     * Live stats for the foreground notification: battery percent, CPU
+     * frequency, temperatures, and charge/discharge power in watts.
+     * One batched sysfs read.
+     */
+    fun readDeviceStats(context: Context): DeviceStats {
+        val batteryBase = "/sys/class/power_supply/battery"
+        val policyPaths = lockedFrequencies(context).keys.toList()
+        val cpuThermPath = cachedCpuThermPath()
+        val paths = listOf(
+            "$batteryBase/capacity", "$batteryBase/temp",
+            "$batteryBase/current_now", "$batteryBase/voltage_now",
+            "$batteryBase/status"
+        ) + policyPaths.map { "$it/scaling_cur_freq" } +
+            listOfNotNull(cpuThermPath)
+        val values = RootShell.readMany(paths)
+        val currentRaw = values["$batteryBase/current_now"]?.toLongOrNull()
+        val voltageRaw = values["$batteryBase/voltage_now"]?.toLongOrNull()
+        // Qualcomm reports current in uA and voltage in uV; normalize
+        // defensively in case a kernel reports mA/mV instead.
+        val currentMa = currentRaw?.let {
+            if (kotlin.math.abs(it) > 20000) (it / 1000).toInt() else it.toInt()
+        }
+        val voltageV = voltageRaw?.let {
+            if (it > 100000) it / 1_000_000.0 else it / 1000.0
+        }
+        val powerWatt = if (currentMa != null && voltageV != null) {
+            kotlin.math.abs(currentMa) / 1000.0 * voltageV
+        } else null
+        val status = values["$batteryBase/status"]
+        return DeviceStats(
+            batteryPercent = values["$batteryBase/capacity"]?.toIntOrNull(),
+            batteryTempCelsius = values["$batteryBase/temp"]?.toDoubleOrNull()
+                ?.let { if (it > 200) it / 10.0 else it },
+            cpuTempCelsius = cpuThermPath?.let { path ->
+                values[path]?.toDoubleOrNull()?.let { raw ->
+                    if (raw > 1000) raw / 1000.0 else raw
+                }
+            },
+            cpuMaxMhz = policyPaths.mapNotNull { path ->
+                values["$path/scaling_cur_freq"]?.toLongOrNull()?.div(1000)?.toInt()
+            }.maxOrNull(),
+            powerWatt = powerWatt,
+            currentMa = currentMa,
+            charging = status.equals("Charging", ignoreCase = true) ||
+                status.equals("Full", ignoreCase = true),
+            batteryStatus = status
+        )
+    }
+
+    @Volatile
+    private var cpuThermPathCache: String? = null
+
+    private fun cachedCpuThermPath(): String? {
+        cpuThermPathCache?.let { return it }
+        val base = "/sys/class/thermal"
+        val zones = RootShell.listDir(base).filter { it.startsWith("thermal_zone") }
+        val types = RootShell.readMany(zones.map { "$base/$it/type" })
+        val zone = zones.firstOrNull { types["$base/$it/type"] == "cpu_therm" }
+        val path = zone?.let { "$base/$it/temp" }
+        cpuThermPathCache = path
+        return path
+    }
+
     fun readMonitorSample(state: KernelState): MonitorSample {
         // One batched round-trip per sample instead of one root call per
         // cluster plus a full 74-zone thermal scan every second.

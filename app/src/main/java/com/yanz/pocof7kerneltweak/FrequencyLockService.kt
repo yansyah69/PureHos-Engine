@@ -34,6 +34,7 @@ class FrequencyLockService : Service() {
                     }
                     KernelRepository.applyLockedFrequencies(applicationContext)
                     KernelRepository.thermalGuardTick(applicationContext)
+                    updateNotification()
                     try {
                         Thread.sleep(3000)
                     } catch (_: InterruptedException) {
@@ -54,7 +55,25 @@ class FrequencyLockService : Service() {
         super.onDestroy()
     }
 
-    private fun buildNotification(): Notification {
+    private var lastNotificationText: String? = null
+
+    private fun updateNotification() {
+        try {
+            val stats = KernelRepository.readDeviceStats(applicationContext)
+            val notification = buildNotification(stats)
+            val key = notification.extras
+                .getCharSequence(Notification.EXTRA_TEXT)?.toString()
+            if (key != lastNotificationText) {
+                lastNotificationText = key
+                getSystemService(NotificationManager::class.java)
+                    .notify(NOTIFICATION_ID, notification)
+            }
+        } catch (_: Exception) {
+            // Stats are decorative; never let them kill the lock loop.
+        }
+    }
+
+    private fun buildNotification(stats: DeviceStats? = null): Notification {
         val channelId = "frequency_lock"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = getSystemService(NotificationManager::class.java)
@@ -74,11 +93,33 @@ class FrequencyLockService : Service() {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
         }
+        val battery = stats?.batteryPercent?.let { "$it%" } ?: "-"
+        val cpuTemp = stats?.cpuTempCelsius?.let { "%.1f°C".format(it) } ?: "-"
+        val cpuMhz = stats?.cpuMaxMhz?.let { "$it MHz" } ?: "-"
+        val power = stats?.powerWatt?.let { "%.1f W".format(it) } ?: "-"
+        val chargeInfo = if (stats?.charging == true) {
+            val ma = stats.currentMa?.let { "${kotlin.math.abs(it)} mA" } ?: "-"
+            "Mengisi $power ($ma)"
+        } else {
+            "Daya $power"
+        }
+        val title = "PureHos Engine • $battery • $cpuTemp"
+        val text = "CPU $cpuMhz • Baterai $battery • $chargeInfo"
+        val bigText = buildString {
+            append("Baterai: $battery")
+            stats?.batteryTempCelsius?.let { append(" (%.1f°C)".format(it)) }
+            append("\nCPU: $cpuMhz, suhu $cpuTemp")
+            append("\n$chargeInfo")
+            stats?.batteryStatus?.let { append("\nStatus: $it") }
+            append("\nKunci frekuensi CPU aktif")
+        }
         return builder
-            .setContentTitle("Kunci frekuensi CPU aktif")
-            .setContentText("Menjaga batas frekuensi CPU pilihanmu tetap diterapkan.")
-            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle(title)
+            .setContentText(text)
+            .setStyle(Notification.BigTextStyle().bigText(bigText))
+            .setSmallIcon(R.drawable.ic_stat_engine)
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
             .build()
     }
 
