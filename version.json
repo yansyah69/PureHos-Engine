@@ -1,6 +1,6 @@
 {
-  "versionName": "1.4.1",
-  "versionCode": 24,
-  "apkUrl": "https://github.com/yansyah69/PureHos-Engine/releases/download/v1.4.1/PureHosEngine-v1.4.1.apk",
-  "notes": "Lab dan Frame Boost dipangkas ke node terbukti di kernel DumpC2J."
+  "versionName": "1.4.2",
+  "versionCode": 25,
+  "apkUrl": "https://github.com/yansyah69/PureHos-Engine/releases/download/v1.4.2/PureHosEngine-v1.4.2.apk",
+  "notes": "Kartu Keamanan menampilkan modul root terpasang."
 }

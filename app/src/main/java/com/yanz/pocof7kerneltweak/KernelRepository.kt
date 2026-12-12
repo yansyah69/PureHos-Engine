@@ -502,6 +502,11 @@ object KernelRepository {
             .edit().putBoolean("hud_enabled", enabled).apply()
     }
 
+    /** Installed root modules, read-only status for the Security card. */
+    fun installedModules(): List<String> =
+        RootShell.listDir("/data/adb/modules")
+            .filter { it.isNotBlank() && !it.startsWith(".") }
+
     fun bypassState(): String? =
         RootShell.read("/sys/class/xm_power/charger/smart_charge/bypass_charge_state")
 

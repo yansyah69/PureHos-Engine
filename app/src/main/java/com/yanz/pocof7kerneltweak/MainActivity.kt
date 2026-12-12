@@ -1348,6 +1348,18 @@ private fun KernelTweakScreen() {
 
                     if (selectedNav == "Log") {
                     SectionCard("Keamanan") {
+                        Text("Modul root terpasang", fontWeight = FontWeight.Bold)
+                        val modules = remember(current) {
+                            KernelRepository.installedModules()
+                        }
+                        if (modules.isEmpty()) {
+                            Text("Tidak ada modul terbaca di /data/adb/modules.")
+                        } else {
+                            modules.forEach { module ->
+                                InfoRow(module, "terpasang")
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
                         Text(
                             "Aplikasi ini sengaja tidak menonaktifkan thermal protection " +
                                 "dan tidak menyediakan terminal root bebas. Semua penulisan " +
