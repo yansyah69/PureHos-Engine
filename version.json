@@ -1,6 +1,6 @@
 {
-  "versionName": "1.2.0",
-  "versionCode": 19,
-  "apkUrl": "https://github.com/yansyah69/PureHos-Engine/releases/download/v1.2.0/PureHosEngine-v1.2.0.apk",
-  "notes": "Mode Game ala Pentas: thermal gaming sconfig, frame boost migt, HUD melayang, bypass charging node asli onyx."
+  "versionName": "1.2.2",
+  "versionCode": 21,
+  "apkUrl": "https://github.com/yansyah69/PureHos-Engine/releases/download/v1.2.2/PureHosEngine-v1.2.2.apk",
+  "notes": "Mode Game tidak lagi dilawan kunci frekuensi, frame boost fallback scheduler, HUD bisa digeser, scroll log diperbaiki."
 }

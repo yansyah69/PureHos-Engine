@@ -184,7 +184,6 @@ object KernelRepository {
         "/sys/class/power_supply/battery/batt_charge_disable" to "1",
         "/sys/class/power_supply/usb/input_suspend" to "1",
         "/sys/class/power_supply/usb/charging_enabled" to "0",
-        "/sys/class/power_supply/battery/charge_control_limit" to "0"
     )
 
     fun readSystemTweaks(): SystemTweaks {
@@ -292,6 +291,10 @@ object KernelRepository {
     fun setThermalSconfig(context: Context, sconfig: Int): Boolean {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putInt("thermal_sconfig", sconfig).apply()
+        return writeThermalSconfig(sconfig)
+    }
+
+    private fun writeThermalSconfig(sconfig: Int): Boolean {
         val ok = RootShell.write(
             "/sys/class/thermal/thermal_message/sconfig", sconfig.toString()
         )
@@ -306,30 +309,103 @@ object KernelRepository {
     fun setFrameBoost(context: Context, enabled: Boolean): Boolean {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putBoolean("frame_boost", enabled).apply()
+        return writeFrameBoost(enabled)
+    }
+
+    private fun writeFrameBoost(enabled: Boolean): Boolean {
         val v = if (enabled) "1" else "0"
-        var ok = RootShell.write("/sys/module/migt/parameters/frame_boost_enable", v)
-        ok = RootShell.write("/sys/module/migt/parameters/flt_preboost_enable", v) && ok
+        val nodes = mutableListOf(
+            "/sys/module/migt/parameters/frame_boost_enable",
+            "/sys/module/migt/parameters/flt_preboost_enable",
+            "/sys/module/metis/parameters/mi_fboost_enable",
+            "/proc/sys/walt/sched_boost"
+        )
+        var okCount = 0
+        for (node in nodes) {
+            val ok = RootShell.write(node, v)
+            if (ok) okCount++ else AppLog.log("game", "node gagal: $node")
+        }
         if (enabled) {
             RootShell.write("/sys/module/migt/parameters/flt_target_fps", "120")
         }
-        RootShell.write("/sys/module/metis/parameters/mi_fboost_enable", v)
-        RootShell.write("/proc/sys/walt/sched_boost", v)
-        AppLog.log("game", "frameBoost=$enabled ok=$ok")
-        return ok
+        if (okCount == 0) {
+            // HyperOS stock kernel has no migt/metis modules (Pentas runs
+            // on the Yasvara kernel). Fall back to scheduler latency tuning
+            // that exists on this kernel.
+            val tuning = if (enabled) {
+                listOf(
+                    "/proc/sys/kernel/sched_latency_ns" to "6000000",
+                    "/proc/sys/kernel/sched_min_granularity_ns" to "750000",
+                    "/proc/sys/kernel/sched_migration_cost_ns" to "500000",
+                    "/proc/sys/kernel/sched_nr_migrate" to "128"
+                )
+            } else {
+                listOf(
+                    "/proc/sys/kernel/sched_latency_ns" to "24000000",
+                    "/proc/sys/kernel/sched_min_granularity_ns" to "3000000",
+                    "/proc/sys/kernel/sched_migration_cost_ns" to "500000",
+                    "/proc/sys/kernel/sched_nr_migrate" to "32"
+                )
+            }
+            for ((path, value) in tuning) {
+                if (RootShell.write(path, value)) okCount++
+                else AppLog.log("game", "node gagal: $path")
+            }
+            AppLog.log("game", "frameBoost fallback scheduler ok=$okCount")
+        }
+        AppLog.log("game", "frameBoost=$enabled node ok=$okCount")
+        return okCount > 0
     }
 
     fun applyGameMode(context: Context, state: KernelState, enabled: Boolean): Boolean {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putBoolean("game_mode", enabled).apply()
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         return if (enabled) {
+            // The frequency lock reapplies saved caps every 3 s and would
+            // fight Game Mode (diagnostics showed policy7 capped at
+            // 1670 MHz). Save the caps, then lock to full range instead.
+            if (frequencyLockEnabled(context)) {
+                val current = lockedFrequencies(context)
+                prefs.edit().putString(
+                    "pre_game_locked",
+                    current.entries.joinToString(";") {
+                        "${it.key}=${it.value.first},${it.value.second}"
+                    }
+                ).apply()
+            }
             val profileOk = applyProfile(context, Profile.PERFORMANCE, state) > 0
+            if (frequencyLockEnabled(context)) {
+                val full = state.policies.associate { policy ->
+                    policy.path to (
+                        (policy.availableFreqsKhz.minOrNull() ?: 0L) to
+                            (policy.availableFreqsKhz.maxOrNull() ?: 0L)
+                        )
+                }.filterValues { it.second > 0 }
+                saveLockedMap(context, full)
+            }
             val thermalOk = setThermalSconfig(context, thermalSconfig(context))
             val boostOk = setFrameBoost(context, frameBoostEnabled(context))
             AppLog.log("game", "Mode Game ON profile=$profileOk thermal=$thermalOk boost=$boostOk")
-            profileOk || thermalOk || boostOk
+            profileOk && thermalOk && boostOk
         } else {
-            setThermalSconfig(context, 0)
-            setFrameBoost(context, false)
+            // Raw writes only: keep the user's saved sconfig/frame-boost
+            // choices so turning Game Mode back on restores them.
+            writeThermalSconfig(0)
+            writeFrameBoost(false)
+            prefs.getString("pre_game_locked", null)?.let { raw ->
+                val restored = raw.split(";").mapNotNull { entry ->
+                    val parts = entry.split("=")
+                    val freqs = parts.getOrNull(1)?.split(",")
+                    val min = freqs?.getOrNull(0)?.toLongOrNull()
+                    val max = freqs?.getOrNull(1)?.toLongOrNull()
+                    if (parts.size == 2 && min != null && max != null) {
+                        parts[0] to (min to max)
+                    } else null
+                }.toMap()
+                if (restored.isNotEmpty()) saveLockedMap(context, restored)
+                prefs.edit().remove("pre_game_locked").apply()
+            }
             val ok = applyProfile(context, Profile.BALANCED, state) > 0
             AppLog.log("game", "Mode Game OFF ok=$ok")
             ok
@@ -353,12 +429,25 @@ object KernelRepository {
             .edit().putString("game_packages", list.joinToString(",")).apply()
     }
 
+    fun hudEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean("hud_enabled", false)
+
+    fun setHudEnabled(context: Context, enabled: Boolean) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putBoolean("hud_enabled", enabled).apply()
+    }
+
     fun bypassState(): String? =
         RootShell.read("/sys/class/xm_power/charger/smart_charge/bypass_charge_state")
 
     fun readDeviceStats(context: Context): DeviceStats {
         val batteryBase = "/sys/class/power_supply/battery"
-        val policyPaths = lockedFrequencies(context).keys.toList()
+        val lockedPaths = lockedFrequencies(context).keys.toList()
+        val policyPaths = lockedPaths.ifEmpty {
+            listOf("policy0", "policy2", "policy5", "policy7")
+                .map { "/sys/devices/system/cpu/cpufreq/$it" }
+        }
         val cpuThermPath = cachedCpuThermPath()
         val paths = listOf(
             "$batteryBase/capacity", "$batteryBase/temp",
@@ -762,6 +851,15 @@ object KernelRepository {
             .edit().putString(KEY_LOCKED_FREQS, lines.joinToString("\n")).apply()
     }
 
+    private fun saveLockedMap(
+        context: Context,
+        map: Map<String, Pair<Long, Long>>
+    ) {
+        val lines = map.map { (path, freqs) -> "$path|${freqs.first}|${freqs.second}" }
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString(KEY_LOCKED_FREQS, lines.joinToString("\n")).apply()
+    }
+
     fun updateLockedFrequency(context: Context, policyPath: String, minKhz: Long, maxKhz: Long) {
         val current = lockedFrequencies(context).toMutableMap()
         current[policyPath] = minKhz to maxKhz
@@ -910,6 +1008,11 @@ object KernelRepository {
         sb.append("power_supply=${RootShell.listDir("/sys/class/power_supply")}\n")
         bypassCandidates.keys.forEach { node ->
             sb.append("$node=${RootShell.read(node)}\n")
+        }
+        val smartCharge = "/sys/class/xm_power/charger/smart_charge"
+        sb.append("[$smartCharge]\n")
+        RootShell.listDir(smartCharge).forEach { entry ->
+            sb.append("$entry=${RootShell.read("$smartCharge/$entry")}\n")
         }
         for (psy in listOf("battery", "usb", "wireless")) {
             val dir = "/sys/class/power_supply/$psy"

@@ -147,7 +147,7 @@ private fun KernelTweakScreen() {
     var gameMode by remember { mutableStateOf(KernelRepository.gameModeEnabled(context)) }
     var frameBoost by remember { mutableStateOf(KernelRepository.frameBoostEnabled(context)) }
     var thermalSconfig by remember { mutableStateOf(KernelRepository.thermalSconfig(context)) }
-    var hudOn by remember { mutableStateOf(false) }
+    var hudOn by remember { mutableStateOf(KernelRepository.hudEnabled(context)) }
     var gamePackageInput by remember { mutableStateOf("") }
     var gamePackages by remember { mutableStateOf(KernelRepository.gamePackages(context)) }
     val scrollState = rememberScrollState()
@@ -976,7 +976,7 @@ private fun KernelTweakScreen() {
                                 enabled = current.rootAvailable,
                                 onCheckedChange = { enabled ->
                                     gameMode = enabled
-                                    if (enabled) activeProfile = Profile.PERFORMANCE
+                                    activeProfile = if (enabled) Profile.PERFORMANCE else Profile.BALANCED
                                     runAction(
                                         if (enabled) "Mode Game aktif."
                                         else "Mode Game mati, kembali Seimbang."
@@ -1072,6 +1072,7 @@ private fun KernelTweakScreen() {
                                         )
                                     } else {
                                         hudOn = enabled
+                                        KernelRepository.setHudEnabled(context, enabled)
                                         val intent = Intent(
                                             context, GameHudService::class.java
                                         )
@@ -1209,7 +1210,7 @@ private fun KernelTweakScreen() {
                                 Modifier
                                     .fillMaxWidth()
                                     .height(240.dp)
-                                    .verticalScroll(scrollState)
+                                    .verticalScroll(rememberScrollState())
                                     .padding(12.dp)
                             ) {
                                 Text(

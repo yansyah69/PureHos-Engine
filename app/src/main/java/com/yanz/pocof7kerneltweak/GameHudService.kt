@@ -10,6 +10,7 @@ import android.os.IBinder
 import android.os.Looper
 import android.provider.Settings
 import android.view.Gravity
+import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.TextView
 import kotlin.concurrent.thread
@@ -48,13 +49,48 @@ class GameHudService : Service() {
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.WRAP_CONTENT,
                 WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
                 PixelFormat.TRANSLUCENT
             ).apply {
                 gravity = Gravity.TOP or Gravity.START
                 x = 24
                 y = 120
+            }
+            // Drag to reposition; position persists across restarts.
+            val prefs = getSharedPreferences("kernel_tweak", MODE_PRIVATE)
+            params.x = prefs.getInt("hud_x", 24)
+            params.y = prefs.getInt("hud_y", 120)
+            var downX = 0f
+            var downY = 0f
+            var startX = 0
+            var startY = 0
+            view.setOnTouchListener { _, event ->
+                when (event.action) {
+                    MotionEvent.ACTION_DOWN -> {
+                        downX = event.rawX
+                        downY = event.rawY
+                        startX = params.x
+                        startY = params.y
+                        true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        params.x = startX + (event.rawX - downX).toInt()
+                        params.y = startY + (event.rawY - downY).toInt()
+                        try {
+                            windowManager?.updateViewLayout(view, params)
+                        } catch (_: Exception) {
+                        }
+                        true
+                    }
+                    MotionEvent.ACTION_UP -> {
+                        prefs.edit()
+                            .putInt("hud_x", params.x)
+                            .putInt("hud_y", params.y)
+                            .apply()
+                        true
+                    }
+                    else -> false
+                }
             }
             windowManager = getSystemService(WindowManager::class.java)
             try {
