@@ -1,6 +1,6 @@
 {
-  "versionName": "1.1.1",
-  "versionCode": 18,
-  "apkUrl": "https://github.com/yansyah69/PureHos-Engine/releases/download/v1.1.1/PureHosEngine-v1.1.1.apk",
-  "notes": "LMK dijaga layanan latar depan, deteksi bypass charging diperluas."
+  "versionName": "1.2.0",
+  "versionCode": 19,
+  "apkUrl": "https://github.com/yansyah69/PureHos-Engine/releases/download/v1.2.0/PureHosEngine-v1.2.0.apk",
+  "notes": "Mode Game ala Pentas: thermal gaming sconfig, frame boost migt, HUD melayang, bypass charging node asli onyx."
 }

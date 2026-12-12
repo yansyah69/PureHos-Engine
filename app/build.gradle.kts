@@ -12,8 +12,8 @@ android {
         applicationId = "com.yanz.pocof7kerneltweak"
         minSdk = 29
         targetSdk = 35
-        versionCode = 18
-        versionName = "1.1.1"
+        versionCode = 19
+        versionName = "1.2.0"
     }
 
     buildTypes {

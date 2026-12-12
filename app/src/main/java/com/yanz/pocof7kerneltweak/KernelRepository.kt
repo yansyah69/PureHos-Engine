@@ -171,6 +171,7 @@ object KernelRepository {
     // Bypass-charging nodes differ per vendor kernel. Each candidate maps
     // to the value that means "charging bypassed / input suspended".
     private val bypassCandidates = linkedMapOf(
+        "/sys/class/xm_power/charger/smart_charge/bypass_charge" to "1",
         "/sys/class/power_supply/battery/battery_charging_enabled" to "0",
         "/sys/class/power_supply/battery/charging_enabled" to "0",
         "/sys/class/power_supply/battery/input_suspend" to "1",
@@ -276,6 +277,84 @@ object KernelRepository {
         AppLog.log("bypass", "$node enabled=$enabled ok=$ok")
         return ok
     }
+
+    // ── Game Mode (terinspirasi Pentas/Yasvara untuk onyx) ──────────────
+    // sconfig: 0 Default, 6 Performance/NOLIMITS, 19 Balanced Gaming,
+    // 18 Heavy Gaming, 20 Genshin, 25 Honkai Star Rail, 26 High FPS.
+    fun gameModeEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean("game_mode", false)
+
+    fun thermalSconfig(context: Context): Int =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getInt("thermal_sconfig", 18)
+
+    fun setThermalSconfig(context: Context, sconfig: Int): Boolean {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putInt("thermal_sconfig", sconfig).apply()
+        val ok = RootShell.write(
+            "/sys/class/thermal/thermal_message/sconfig", sconfig.toString()
+        )
+        AppLog.log("game", "sconfig=$sconfig ok=$ok")
+        return ok
+    }
+
+    fun frameBoostEnabled(context: Context): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean("frame_boost", true)
+
+    fun setFrameBoost(context: Context, enabled: Boolean): Boolean {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putBoolean("frame_boost", enabled).apply()
+        val v = if (enabled) "1" else "0"
+        var ok = RootShell.write("/sys/module/migt/parameters/frame_boost_enable", v)
+        ok = RootShell.write("/sys/module/migt/parameters/flt_preboost_enable", v) && ok
+        if (enabled) {
+            RootShell.write("/sys/module/migt/parameters/flt_target_fps", "120")
+        }
+        RootShell.write("/sys/module/metis/parameters/mi_fboost_enable", v)
+        RootShell.write("/proc/sys/walt/sched_boost", v)
+        AppLog.log("game", "frameBoost=$enabled ok=$ok")
+        return ok
+    }
+
+    fun applyGameMode(context: Context, state: KernelState, enabled: Boolean): Boolean {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putBoolean("game_mode", enabled).apply()
+        return if (enabled) {
+            val profileOk = applyProfile(context, Profile.PERFORMANCE, state) > 0
+            val thermalOk = setThermalSconfig(context, thermalSconfig(context))
+            val boostOk = setFrameBoost(context, frameBoostEnabled(context))
+            AppLog.log("game", "Mode Game ON profile=$profileOk thermal=$thermalOk boost=$boostOk")
+            profileOk || thermalOk || boostOk
+        } else {
+            setThermalSconfig(context, 0)
+            setFrameBoost(context, false)
+            val ok = applyProfile(context, Profile.BALANCED, state) > 0
+            AppLog.log("game", "Mode Game OFF ok=$ok")
+            ok
+        }
+    }
+
+    fun gamePackages(context: Context): List<String> =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getString("game_packages", "")
+            ?.split(",")?.filter { it.isNotBlank() } ?: emptyList()
+
+    fun addGamePackage(context: Context, pkg: String) {
+        val list = (gamePackages(context) + pkg.trim()).distinct()
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString("game_packages", list.joinToString(",")).apply()
+    }
+
+    fun removeGamePackage(context: Context, pkg: String) {
+        val list = gamePackages(context) - pkg
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putString("game_packages", list.joinToString(",")).apply()
+    }
+
+    fun bypassState(): String? =
+        RootShell.read("/sys/class/xm_power/charger/smart_charge/bypass_charge_state")
 
     fun readDeviceStats(context: Context): DeviceStats {
         val batteryBase = "/sys/class/power_supply/battery"

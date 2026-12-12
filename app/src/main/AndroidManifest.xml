@@ -7,6 +7,7 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <application
         android:allowBackup="false"
@@ -43,6 +44,10 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Menjaga batas frekuensi CPU yang dipilih pengguna pada perangkat yang sudah di-root" />
         </service>
+
+        <service
+            android:name=".GameHudService"
+            android:exported="false" />
 
         <receiver
             android:name=".BootReceiver"

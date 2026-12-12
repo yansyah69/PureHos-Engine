@@ -16,6 +16,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInParent
+import android.net.Uri
+import android.provider.Settings
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
@@ -141,6 +144,12 @@ private fun KernelTweakScreen() {
     var panicOnOops by remember { mutableStateOf(false) }
     var bypassCharging by remember { mutableStateOf(false) }
     var selectedNav by remember { mutableStateOf("Engine") }
+    var gameMode by remember { mutableStateOf(KernelRepository.gameModeEnabled(context)) }
+    var frameBoost by remember { mutableStateOf(KernelRepository.frameBoostEnabled(context)) }
+    var thermalSconfig by remember { mutableStateOf(KernelRepository.thermalSconfig(context)) }
+    var hudOn by remember { mutableStateOf(false) }
+    var gamePackageInput by remember { mutableStateOf("") }
+    var gamePackages by remember { mutableStateOf(KernelRepository.gamePackages(context)) }
     val scrollState = rememberScrollState()
     val sectionOffsets = remember { mutableStateMapOf<String, Int>() }
     var diagnosticFile by remember { mutableStateOf<File?>(null) }
@@ -947,6 +956,181 @@ private fun KernelTweakScreen() {
                     }
                     }
 
+                    if (selectedNav == "Game") {
+                    SectionCard("Mode Game") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Mode Game", fontWeight = FontWeight.Bold)
+                                Text(
+                                    "Profil Performa + thermal gaming + frame boost " +
+                                        "migt/metis, terinspirasi Pentas (Yasvara) " +
+                                        "untuk onyx. Matikan untuk kembali ke Seimbang."
+                                )
+                            }
+                            Switch(
+                                checked = gameMode,
+                                enabled = current.rootAvailable,
+                                onCheckedChange = { enabled ->
+                                    gameMode = enabled
+                                    if (enabled) activeProfile = Profile.PERFORMANCE
+                                    runAction(
+                                        if (enabled) "Mode Game aktif."
+                                        else "Mode Game mati, kembali Seimbang."
+                                    ) {
+                                        KernelRepository.applyGameMode(
+                                            context, current, enabled
+                                        )
+                                    }
+                                }
+                            )
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Text("Profil thermal gaming (sconfig)", fontWeight = FontWeight.Bold)
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            listOf(
+                                0 to "Default",
+                                19 to "Balanced Gaming",
+                                18 to "Heavy Gaming",
+                                6 to "Performance",
+                                26 to "High FPS",
+                                20 to "Genshin",
+                                25 to "Honkai Star Rail"
+                            ).forEach { (sconfig, label) ->
+                                FilterChip(
+                                    selected = thermalSconfig == sconfig,
+                                    enabled = current.rootAvailable,
+                                    onClick = {
+                                        thermalSconfig = sconfig
+                                        runAction("Thermal $label (sconfig $sconfig) diterapkan.") {
+                                            KernelRepository.setThermalSconfig(
+                                                context, sconfig
+                                            )
+                                        }
+                                    },
+                                    label = { Text(label) }
+                                )
+                            }
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("Frame Boost (migt/metis)", fontWeight = FontWeight.Bold)
+                                Text(
+                                    "frame_boost + flt_preboost target 120 FPS, " +
+                                        "mi_fboost, dan sched_boost WALT."
+                                )
+                            }
+                            Switch(
+                                checked = frameBoost,
+                                enabled = current.rootAvailable,
+                                onCheckedChange = { enabled ->
+                                    frameBoost = enabled
+                                    runAction(
+                                        if (enabled) "Frame boost aktif."
+                                        else "Frame boost mati."
+                                    ) {
+                                        KernelRepository.setFrameBoost(context, enabled)
+                                    }
+                                }
+                            )
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(Modifier.weight(1f)) {
+                                Text("HUD melayang", fontWeight = FontWeight.Bold)
+                                Text(
+                                    "Pill kaca di atas game: CPU MHz, suhu, " +
+                                        "baterai, watt. Perlu izin tampil di atas " +
+                                        "aplikasi lain."
+                                )
+                            }
+                            Switch(
+                                checked = hudOn,
+                                onCheckedChange = { enabled ->
+                                    if (enabled &&
+                                        !Settings.canDrawOverlays(context)
+                                    ) {
+                                        message = "Berikan izin tampil di atas " +
+                                            "aplikasi lain, lalu aktifkan HUD lagi."
+                                        context.startActivity(
+                                            Intent(
+                                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                                Uri.parse("package:${context.packageName}")
+                                            )
+                                        )
+                                    } else {
+                                        hudOn = enabled
+                                        val intent = Intent(
+                                            context, GameHudService::class.java
+                                        )
+                                        if (enabled) {
+                                            context.startService(intent)
+                                        } else {
+                                            context.stopService(intent)
+                                        }
+                                    }
+                                }
+                            )
+                        }
+                        Spacer(Modifier.height(12.dp))
+                        Text("Daftar game", fontWeight = FontWeight.Bold)
+                        Text(
+                            "Simpan package game kamu, misalnya " +
+                                "com.miHoYo.GenshinImpact. Daftar ini untuk " +
+                                "profil per-game berikutnya."
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            OutlinedTextField(
+                                value = gamePackageInput,
+                                onValueChange = { gamePackageInput = it },
+                                modifier = Modifier.weight(1f),
+                                singleLine = true,
+                                label = { Text("Package game") }
+                            )
+                            Button(onClick = {
+                                if (gamePackageInput.isNotBlank()) {
+                                    KernelRepository.addGamePackage(
+                                        context, gamePackageInput
+                                    )
+                                    gamePackages =
+                                        KernelRepository.gamePackages(context)
+                                    gamePackageInput = ""
+                                }
+                            }) { Text("Tambah") }
+                        }
+                        gamePackages.forEach { pkg ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(pkg, Modifier.weight(1f))
+                                OutlinedButton(onClick = {
+                                    KernelRepository.removeGamePackage(context, pkg)
+                                    gamePackages =
+                                        KernelRepository.gamePackages(context)
+                                }) { Text("Hapus") }
+                            }
+                        }
+                    }
+                    }
+
                     if (selectedNav == "Log") {
                     SectionCard("Log & Diagnostik", Modifier.onGloballyPositioned { sectionOffsets["Log"] = it.positionInParent().y.toInt() }) {
                         Text(
@@ -1568,6 +1752,7 @@ private fun FloatingGlassNavBar(
         "Engine" to "⌂",
         "Thermal" to "♨",
         "Profil" to "⚙",
+        "Game" to "🎮",
         "CPU" to "▦",
         "Log" to "☰"
     )
@@ -1600,7 +1785,7 @@ private fun FloatingGlassNavBar(
                             RoundedCornerShape(50)
                         )
                         .clickable { onSelect(label) }
-                        .padding(horizontal = 14.dp, vertical = 6.dp),
+                        .padding(horizontal = 11.dp, vertical = 6.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
