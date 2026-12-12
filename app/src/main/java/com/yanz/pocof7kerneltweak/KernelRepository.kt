@@ -313,9 +313,9 @@ object KernelRepository {
     }
 
     private fun writeFrameBoost(enabled: Boolean): Boolean {
-        // Layered frame boost for Poco F7 / HyperOS. The Yasvara kernel
-        // exposes migt/metis; the stock HyperOS kernel does not, so every
-        // layer that exists on this kernel is applied and logged.
+        // Proven on yanz's DumpC2J + HyperOS vendor modules (diagnostic
+        // 2026-12-12): walt sched_boost and uclamp top-app write fine;
+        // migt/metis/stune/sched_latency/touch nodes do not exist here.
         val v = if (enabled) "1" else "0"
         var okCount = 0
         var tried = 0
@@ -328,42 +328,11 @@ object KernelRepository {
                 AppLog.log("game", "boost tidak ada/gagal: $path")
             }
         }
-        // 1) Vendor frame-boost modules (Yasvara kernel).
-        attempt("/sys/module/migt/parameters/frame_boost_enable", v)
-        attempt("/sys/module/migt/parameters/flt_preboost_enable", v)
-        attempt("/sys/module/metis/parameters/mi_fboost_enable", v)
         attempt("/proc/sys/walt/sched_boost", v)
-        if (enabled) {
-            attempt("/sys/module/migt/parameters/flt_target_fps", "120")
-        }
-        // 2) Uclamp: guarantee top-app (the game) a minimum CPU capacity
-        //    and mark it latency-sensitive. This is the main lever on
-        //    stock HyperOS kernels.
         attempt("/dev/cpuctl/top-app/cpu.uclamp.min", if (enabled) "25" else "0")
         attempt("/dev/cpuctl/top-app/cpu.uclamp.latency_sensitive", v)
-        // 3) Schedtune boost for top-app on kernels that still expose it.
-        attempt("/dev/stune/top-app/schedtune.boost", if (enabled) "10" else "0")
-        attempt("/dev/stune/top-app/schedtune.prefer_idle", v)
-        // 4) Scheduler latency tuning.
-        val tuning = if (enabled) {
-            listOf(
-                "/proc/sys/kernel/sched_latency_ns" to "6000000",
-                "/proc/sys/kernel/sched_min_granularity_ns" to "750000",
-                "/proc/sys/kernel/sched_migration_cost_ns" to "500000",
-                "/proc/sys/kernel/sched_nr_migrate" to "128"
-            )
-        } else {
-            listOf(
-                "/proc/sys/kernel/sched_latency_ns" to "24000000",
-                "/proc/sys/kernel/sched_min_granularity_ns" to "3000000",
-                "/proc/sys/kernel/sched_migration_cost_ns" to "500000",
-                "/proc/sys/kernel/sched_nr_migrate" to "32"
-            )
-        }
-        for ((path, value) in tuning) attempt(path, value)
-        // 5) Touch report-rate bump candidates (Xiaomi touch drivers).
-        attempt("/sys/class/touch/touch_dev/bump_sample_rate", v)
-        attempt("/sys/devices/virtual/touch/touch_dev/bump_sample_rate", v)
+        attempt("/dev/cpuctl/touch/cpu.uclamp.min", if (enabled) "10" else "0")
+        attempt("/dev/cpuctl/touch/cpu.uclamp.latency_sensitive", v)
         AppLog.log("game", "frameBoost=$enabled node ok=$okCount/$tried")
         return okCount > 0
     }
@@ -383,9 +352,8 @@ object KernelRepository {
         val v = if (enabled) "1" else "0"
         val nodes: List<Pair<String, String>> = when (key) {
             "gpu" -> listOf(
-                "/sys/class/kgsl/kgsl-3d0/force_bus_on" to v,
-                "/sys/class/kgsl/kgsl-3d0/force_clk_on" to v,
-                "/sys/class/kgsl/kgsl-3d0/force_rail_on" to v,
+                // force_bus/clk/rail_on do not exist on this kernel
+                // (verified in diagnostics); bus_split + idle_timer do.
                 "/sys/class/kgsl/kgsl-3d0/bus_split" to if (enabled) "0" else "1",
                 "/sys/class/kgsl/kgsl-3d0/idle_timer" to if (enabled) "10000" else "80"
             )
@@ -394,21 +362,20 @@ object KernelRepository {
                     "/sys/devices/system/cpu/cpufreq/$p/walt/up_rate_limit_us" to
                         if (enabled) "0" else "500",
                     "/sys/devices/system/cpu/cpufreq/$p/walt/down_rate_limit_us" to
-                        if (enabled) "5000" else "20000",
-                    "/sys/devices/system/cpu/cpufreq/$p/schedutil/up_rate_limit_us" to
-                        if (enabled) "0" else "500",
-                    "/sys/devices/system/cpu/cpufreq/$p/schedutil/down_rate_limit_us" to
                         if (enabled) "5000" else "20000"
                 )
             }
-            "core" -> (0..7).map { cpu ->
+            // core_ctl exists only on cluster leaders 0/2/5/7 here.
+            "core" -> listOf(0, 2, 5, 7).map { cpu ->
                 "/sys/devices/system/cpu/cpu$cpu/core_ctl/enable" to
                     if (enabled) "0" else "1"
             }
             "input" -> listOf(
-                "/sys/module/cpu_boost/parameters/input_boost_enabled" to v,
-                "/sys/module/cpu_boost/parameters/input_boost_ms" to
-                    if (enabled) "120" else "40"
+                // cpu_boost module absent; walt sched_boost + touch
+                // uclamp are the working input-latency levers here.
+                "/proc/sys/walt/sched_boost" to v,
+                "/dev/cpuctl/touch/cpu.uclamp.min" to if (enabled) "10" else "0",
+                "/dev/cpuctl/touch/cpu.uclamp.latency_sensitive" to v
             )
             "io" -> listOf("sda", "sdb", "sdc", "sdd", "sde", "sdf").flatMap { dev ->
                 listOf(
@@ -436,9 +403,8 @@ object KernelRepository {
                 "/proc/sys/kernel/sched_schedstats" to if (enabled) "0" else "1"
             )
             "touch" -> listOf(
-                "/sys/class/touch/touch_dev/bump_sample_rate" to v,
-                "/sys/devices/virtual/touch/touch_dev/bump_sample_rate" to v,
-                "/sys/class/touch/touch_dev/game_mode" to v
+                "/dev/cpuctl/touch/cpu.uclamp.min" to if (enabled) "10" else "0",
+                "/dev/cpuctl/touch/cpu.uclamp.latency_sensitive" to v
             )
             else -> emptyList()
         }

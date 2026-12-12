@@ -974,13 +974,13 @@ private fun KernelTweakScreen() {
                         Spacer(Modifier.height(8.dp))
                         listOf(
                             "gpu" to ("GPU Turbo Adreno" to
-                                "force bus/clk/rail on, bus_split off, idle timer panjang"),
+                                "bus_split off, idle timer GPU panjang"),
                             "cpu" to ("CPU Turbo WALT" to
                                 "up_rate 0, down_rate 5 ms di semua cluster"),
                             "core" to ("Core Control Off" to
                                 "semua core tetap online, tanpa hotplug"),
                             "input" to ("Input Boost" to
-                                "boost CPU 120 ms setiap sentuhan"),
+                                "walt sched_boost + uclamp sentuh"),
                             "io" to ("I/O Turbo UFS" to
                                 "read_ahead 1024, nr_requests 256, add_random off"),
                             "net" to ("Network Turbo" to
@@ -988,7 +988,7 @@ private fun KernelTweakScreen() {
                             "vm" to ("VM Turbo" to
                                 "dirty ratio rendah, schedstats off"),
                             "touch" to ("Touch Turbo" to
-                                "bump sample rate + game mode sentuh")
+                                "uclamp grup sentuh latency sensitive")
                         ).forEach { (key, texts) ->
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -1086,10 +1086,9 @@ private fun KernelTweakScreen() {
                             Column(Modifier.weight(1f)) {
                                 Text("Frame Boost Poco F7", fontWeight = FontWeight.Bold)
                                 Text(
-                                    "Berlapis: uclamp top-app 25% + latency " +
-                                        "sensitive, schedtune boost, tuning " +
-                                        "scheduler latency, touch bump, dan " +
-                                        "migt/metis bila kernel mendukung."
+                                    "Terbukti di kernel DumpC2J kamu: walt " +
+                                        "sched_boost + uclamp top-app 25% " +
+                                        "latency sensitive + uclamp sentuh."
                                 )
                             }
                             Switch(

@@ -1,6 +1,6 @@
 {
-  "versionName": "1.4.0",
-  "versionCode": 23,
-  "apkUrl": "https://github.com/yansyah69/PureHos-Engine/releases/download/v1.4.0/PureHosEngine-v1.4.0.apk",
-  "notes": "TurboPureHos Lab Snapdragon 8s Gen 4: GPU/CPU/Core/Input/IO/Network/VM/Touch Turbo."
+  "versionName": "1.4.1",
+  "versionCode": 24,
+  "apkUrl": "https://github.com/yansyah69/PureHos-Engine/releases/download/v1.4.1/PureHosEngine-v1.4.1.apk",
+  "notes": "Lab dan Frame Boost dipangkas ke node terbukti di kernel DumpC2J."
 }
