@@ -72,29 +72,13 @@ Poco F7 yang sudah di-root, termasuk ROM HyperOS Global.
 - Tidak menulis path sembarangan: hanya path `/sys/...` dan `/proc/sys/...`
   yang lolos validasi, dengan nilai sederhana yang didukung kernel.
 
-## Install APK di hape (tanpa PC)
-
-APK debug dibangun langsung oleh Muse, jadi kamu tidak perlu Android Studio
-atau PC/laptop.
-
-1. Unduh file APK dari chat, lalu buka file tersebut di Poco F7.
-2. Bila HyperOS meminta izin, izinkan install dari sumber ini untuk aplikasi
-   yang kamu pakai membuka APK (misalnya Files atau browser).
-3. Install, buka aplikasi, lalu berikan izin root di Magisk/KernelSU/APatch.
-4. Periksa status root dan nilai awal sebelum menerapkan profil apa pun.
-5. Untuk update berikutnya, install APK baru di atas yang lama; data backup
-   nilai asli tetap tersimpan selama aplikasi tidak di-uninstall.
-
-## Cara build dari source (opsional, bila nanti punya PC)
-
-1. Buka folder project ini di Android Studio.
-2. Tunggu Gradle sync selesai.
-3. Hubungkan Poco F7 dengan USB debugging, atau build APK dari menu
-   **Build > Build APK(s)**.
-
 ## Struktur
 
+- `PureHosEngine.kt` - engine utama: mode profil, kunci frekuensi,
+  Thermal Guard, dan diagnostik.
 - `MainActivity.kt` - UI Jetpack Compose.
+- `FrequencyLockService.kt` - layanan latar depan penjaga frekuensi.
+- `AppLog.kt` - log persisten untuk debugging di perangkat.
 - `KernelRepository.kt` - pembacaan sysfs, profil, backup, dan restore.
 - `RootShell.kt` - lapisan root dengan whitelist path dan nilai.
 - `BootReceiver.kt` - menerapkan profil terakhir setelah boot bila diaktifkan.
