@@ -9,7 +9,7 @@ Poco F7 yang sudah di-root, termasuk ROM HyperOS Global.
 > whitelist path, validasi nilai, backup nilai asli, dan tombol pulihkan.
 > Tetap siapkan backup dan cara masuk recovery/fastboot sebelum bereksperimen.
 
-## Fitur v0.7.0
+## Fitur v0.7.2
 
 - Deteksi status root (`su`), SELinux, model perangkat, ROM (`Build.DISPLAY`),
   dan versi kernel.
@@ -71,6 +71,12 @@ Poco F7 yang sudah di-root, termasuk ROM HyperOS Global.
 - Tidak menyediakan terminal root bebas.
 - Tidak menulis path sembarangan: hanya path `/sys/...` dan `/proc/sys/...`
   yang lolos validasi, dengan nilai sederhana yang didukung kernel.
+
+## Unduh APK
+
+APK **PureHosEngine-v0.7.2.apk** dibangun otomatis oleh GitHub Actions
+setiap ada push ke branch `main`. Unduh dari tab **Actions** (artifact
+`PureHosEngine-v0.7.2`) atau dari halaman **Releases** bila tersedia.
 
 ## Struktur
 
