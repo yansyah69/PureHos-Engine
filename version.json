@@ -1,6 +1,6 @@
 {
-  "versionName": "1.0.1",
-  "versionCode": 16,
-  "apkUrl": "https://github.com/yansyah69/PureHos-Engine/releases/download/v1.0.1/PureHosEngine-v1.0.1.apk",
-  "notes": "Pesan jelas saat release masih dibangun GitHub Actions."
+  "versionName": "1.1.0",
+  "versionCode": 17,
+  "apkUrl": "https://github.com/yansyah69/PureHos-Engine/releases/download/v1.1.0/PureHosEngine-v1.1.0.apk",
+  "notes": "Navbar menjadi halaman: Engine hanya PureHos Engine, Status perangkat, Monitoring CPU."
 }

@@ -271,9 +271,8 @@ private fun KernelTweakScreen() {
                 selected = selectedNav,
                 onSelect = { label ->
                     selectedNav = label
-                    val offset = sectionOffsets[label] ?: 0
                     scope.launch {
-                        scrollState.animateScrollTo(offset)
+                        scrollState.animateScrollTo(0)
                     }
                 }
             )
@@ -311,6 +310,7 @@ private fun KernelTweakScreen() {
                     val engine = remember(current, frequencyLock, thermalGuard) {
                         PureHosEngine.status(context, current)
                     }
+                    if (selectedNav == "Engine") {
                     SectionCard("PureHos Engine", Modifier.onGloballyPositioned { sectionOffsets["Engine"] = it.positionInParent().y.toInt() }) {
                         InfoRow("Engine", if (engine.rootActive) "Aktif" else "Menunggu root")
                         InfoRow("Mode", engine.mode)
@@ -327,7 +327,9 @@ private fun KernelTweakScreen() {
                             }
                         )
                     }
+                    }
 
+                    if (selectedNav == "Engine") {
                     SectionCard("Status perangkat") {
                         InfoRow("Perangkat", current.device)
                         InfoRow("ROM", current.romDisplay)
@@ -347,7 +349,9 @@ private fun KernelTweakScreen() {
                         Spacer(Modifier.height(8.dp))
                         OutlinedButton(onClick = { reload() }) { Text("Muat ulang") }
                     }
+                    }
 
+                    if (selectedNav == "Engine") {
                     MonitoringSection(
                         current = current,
                         samplesState = monitorSamplesState,
@@ -356,7 +360,9 @@ private fun KernelTweakScreen() {
                         onMonitoringChange = { monitoring = it },
                         onIntervalChange = { monitorIntervalSec = it }
                     )
+                    }
 
+                    if (selectedNav == "Thermal") {
                     SectionCard("Thermal", Modifier.onGloballyPositioned { sectionOffsets["Thermal"] = it.positionInParent().y.toInt() }) {
                         Text(
                             "Zona thermal kernel kamu, diurutkan dari yang terpanas. " +
@@ -488,7 +494,9 @@ private fun KernelTweakScreen() {
                             }
                         }
                     }
+                    }
 
+                    if (selectedNav == "Profil") {
                     SectionCard("Profil tweak", Modifier.onGloballyPositioned { sectionOffsets["Profil"] = it.positionInParent().y.toInt() }) {
                         Text(
                             "Profil hanya memakai governor dan frekuensi yang benar-benar " +
@@ -594,7 +602,9 @@ private fun KernelTweakScreen() {
                             )
                         }
                     }
+                    }
 
+                    if (selectedNav == "CPU") {
                     SectionCard("CPU cluster", Modifier.onGloballyPositioned { sectionOffsets["CPU"] = it.positionInParent().y.toInt() }) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -714,7 +724,9 @@ private fun KernelTweakScreen() {
                             Spacer(Modifier.height(16.dp))
                         }
                     }
+                    }
 
+                    if (selectedNav == "CPU") {
                     SectionCard("GPU") {
                         if (current.gpuPath == null) {
                             Text("Node devfreq GPU tidak ditemukan pada kernel ini.")
@@ -763,7 +775,9 @@ private fun KernelTweakScreen() {
                             )
                         }
                     }
+                    }
 
+                    if (selectedNav == "Profil") {
                     SectionCard("I/O scheduler") {
                         if (current.ioDevices.isEmpty()) {
                             Text("Tidak ada block device yang scheduler-nya terbaca.")
@@ -891,7 +905,9 @@ private fun KernelTweakScreen() {
                             )
                         }
                     }
+                    }
 
+                    if (selectedNav == "Profil") {
                     SectionCard("Memori virtual") {
                         Text("vm.swappiness: ${swappiness.toInt()}")
                         Slider(
@@ -912,7 +928,9 @@ private fun KernelTweakScreen() {
                             }
                         ) { Text("Terapkan swappiness") }
                     }
+                    }
 
+                    if (selectedNav == "Log") {
                     SectionCard("Log & Diagnostik", Modifier.onGloballyPositioned { sectionOffsets["Log"] = it.positionInParent().y.toInt() }) {
                         Text(
                             "Untuk debugging langsung dari hape kamu: aktifkan kunci " +
@@ -1061,7 +1079,9 @@ private fun KernelTweakScreen() {
                                 "Android tetap meminta konfirmasi sebelum install."
                         )
                     }
+                    }
 
+                    if (selectedNav == "Log") {
                     SectionCard("Keamanan") {
                         Text(
                             "Aplikasi ini sengaja tidak menonaktifkan thermal protection " +
@@ -1069,6 +1089,7 @@ private fun KernelTweakScreen() {
                                 "dibatasi ke path sysfs/procfs yang divalidasi dan nilai yang " +
                                 "didukung kernel."
                         )
+                    }
                     }
             }
         }
