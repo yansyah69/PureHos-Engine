@@ -368,6 +368,93 @@ object KernelRepository {
         return okCount > 0
     }
 
+    // ── TurboPureHos Lab (Snapdragon 8s Gen 4 / SM8735) ─────────────────
+    // Node sets gathered from public kernel-tweak projects (vtools
+    // Qualcomm powercfg, Kunzite CoreFlow, Adreno GPU boost scripts,
+    // Pentas). Every write is attempted only if the node exists on this
+    // kernel and logged individually; OFF restores stock-ish values.
+    fun labEnabled(context: Context, key: String): Boolean =
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .getBoolean("lab_$key", false)
+
+    fun setLabToggle(context: Context, key: String, enabled: Boolean): Boolean {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+            .edit().putBoolean("lab_$key", enabled).apply()
+        val v = if (enabled) "1" else "0"
+        val nodes: List<Pair<String, String>> = when (key) {
+            "gpu" -> listOf(
+                "/sys/class/kgsl/kgsl-3d0/force_bus_on" to v,
+                "/sys/class/kgsl/kgsl-3d0/force_clk_on" to v,
+                "/sys/class/kgsl/kgsl-3d0/force_rail_on" to v,
+                "/sys/class/kgsl/kgsl-3d0/bus_split" to if (enabled) "0" else "1",
+                "/sys/class/kgsl/kgsl-3d0/idle_timer" to if (enabled) "10000" else "80"
+            )
+            "cpu" -> listOf("policy0", "policy2", "policy5", "policy7").flatMap { p ->
+                listOf(
+                    "/sys/devices/system/cpu/cpufreq/$p/walt/up_rate_limit_us" to
+                        if (enabled) "0" else "500",
+                    "/sys/devices/system/cpu/cpufreq/$p/walt/down_rate_limit_us" to
+                        if (enabled) "5000" else "20000",
+                    "/sys/devices/system/cpu/cpufreq/$p/schedutil/up_rate_limit_us" to
+                        if (enabled) "0" else "500",
+                    "/sys/devices/system/cpu/cpufreq/$p/schedutil/down_rate_limit_us" to
+                        if (enabled) "5000" else "20000"
+                )
+            }
+            "core" -> (0..7).map { cpu ->
+                "/sys/devices/system/cpu/cpu$cpu/core_ctl/enable" to
+                    if (enabled) "0" else "1"
+            }
+            "input" -> listOf(
+                "/sys/module/cpu_boost/parameters/input_boost_enabled" to v,
+                "/sys/module/cpu_boost/parameters/input_boost_ms" to
+                    if (enabled) "120" else "40"
+            )
+            "io" -> listOf("sda", "sdb", "sdc", "sdd", "sde", "sdf").flatMap { dev ->
+                listOf(
+                    "/sys/block/$dev/queue/read_ahead_kb" to
+                        if (enabled) "1024" else "128",
+                    "/sys/block/$dev/queue/nr_requests" to
+                        if (enabled) "256" else "128",
+                    "/sys/block/$dev/queue/add_random" to if (enabled) "0" else "1"
+                )
+            }
+            "net" -> listOf(
+                "/proc/sys/net/ipv4/tcp_congestion_control" to
+                    if (enabled) "bbr" else "cubic",
+                "/proc/sys/net/ipv4/tcp_fastopen" to if (enabled) "3" else "1",
+                "/proc/sys/net/core/rmem_max" to
+                    if (enabled) "16777216" else "212992",
+                "/proc/sys/net/core/wmem_max" to
+                    if (enabled) "16777216" else "212992"
+            )
+            "vm" -> listOf(
+                "/proc/sys/vm/dirty_background_ratio" to if (enabled) "5" else "10",
+                "/proc/sys/vm/dirty_ratio" to if (enabled) "10" else "20",
+                "/proc/sys/vm/dirty_expire_centisecs" to
+                    if (enabled) "1500" else "3000",
+                "/proc/sys/kernel/sched_schedstats" to if (enabled) "0" else "1"
+            )
+            "touch" -> listOf(
+                "/sys/class/touch/touch_dev/bump_sample_rate" to v,
+                "/sys/devices/virtual/touch/touch_dev/bump_sample_rate" to v,
+                "/sys/class/touch/touch_dev/game_mode" to v
+            )
+            else -> emptyList()
+        }
+        var ok = 0
+        for ((path, value) in nodes) {
+            if (RootShell.write(path, value)) {
+                ok++
+                AppLog.log("lab", "$key ok: $path=$value")
+            } else {
+                AppLog.log("lab", "$key tidak ada/gagal: $path")
+            }
+        }
+        AppLog.log("lab", "$key enabled=$enabled node ok=$ok/${nodes.size}")
+        return ok > 0
+    }
+
     fun applyGameMode(context: Context, state: KernelState, enabled: Boolean): Boolean {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putBoolean("game_mode", enabled).apply()
