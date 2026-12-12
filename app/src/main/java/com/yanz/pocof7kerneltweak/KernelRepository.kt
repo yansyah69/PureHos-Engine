@@ -313,47 +313,58 @@ object KernelRepository {
     }
 
     private fun writeFrameBoost(enabled: Boolean): Boolean {
+        // Layered frame boost for Poco F7 / HyperOS. The Yasvara kernel
+        // exposes migt/metis; the stock HyperOS kernel does not, so every
+        // layer that exists on this kernel is applied and logged.
         val v = if (enabled) "1" else "0"
-        val nodes = mutableListOf(
-            "/sys/module/migt/parameters/frame_boost_enable",
-            "/sys/module/migt/parameters/flt_preboost_enable",
-            "/sys/module/metis/parameters/mi_fboost_enable",
-            "/proc/sys/walt/sched_boost"
-        )
         var okCount = 0
-        for (node in nodes) {
-            val ok = RootShell.write(node, v)
-            if (ok) okCount++ else AppLog.log("game", "node gagal: $node")
-        }
-        if (enabled) {
-            RootShell.write("/sys/module/migt/parameters/flt_target_fps", "120")
-        }
-        if (okCount == 0) {
-            // HyperOS stock kernel has no migt/metis modules (Pentas runs
-            // on the Yasvara kernel). Fall back to scheduler latency tuning
-            // that exists on this kernel.
-            val tuning = if (enabled) {
-                listOf(
-                    "/proc/sys/kernel/sched_latency_ns" to "6000000",
-                    "/proc/sys/kernel/sched_min_granularity_ns" to "750000",
-                    "/proc/sys/kernel/sched_migration_cost_ns" to "500000",
-                    "/proc/sys/kernel/sched_nr_migrate" to "128"
-                )
+        var tried = 0
+        fun attempt(path: String, value: String) {
+            tried++
+            if (RootShell.write(path, value)) {
+                okCount++
+                AppLog.log("game", "boost ok: $path=$value")
             } else {
-                listOf(
-                    "/proc/sys/kernel/sched_latency_ns" to "24000000",
-                    "/proc/sys/kernel/sched_min_granularity_ns" to "3000000",
-                    "/proc/sys/kernel/sched_migration_cost_ns" to "500000",
-                    "/proc/sys/kernel/sched_nr_migrate" to "32"
-                )
+                AppLog.log("game", "boost tidak ada/gagal: $path")
             }
-            for ((path, value) in tuning) {
-                if (RootShell.write(path, value)) okCount++
-                else AppLog.log("game", "node gagal: $path")
-            }
-            AppLog.log("game", "frameBoost fallback scheduler ok=$okCount")
         }
-        AppLog.log("game", "frameBoost=$enabled node ok=$okCount")
+        // 1) Vendor frame-boost modules (Yasvara kernel).
+        attempt("/sys/module/migt/parameters/frame_boost_enable", v)
+        attempt("/sys/module/migt/parameters/flt_preboost_enable", v)
+        attempt("/sys/module/metis/parameters/mi_fboost_enable", v)
+        attempt("/proc/sys/walt/sched_boost", v)
+        if (enabled) {
+            attempt("/sys/module/migt/parameters/flt_target_fps", "120")
+        }
+        // 2) Uclamp: guarantee top-app (the game) a minimum CPU capacity
+        //    and mark it latency-sensitive. This is the main lever on
+        //    stock HyperOS kernels.
+        attempt("/dev/cpuctl/top-app/cpu.uclamp.min", if (enabled) "25" else "0")
+        attempt("/dev/cpuctl/top-app/cpu.uclamp.latency_sensitive", v)
+        // 3) Schedtune boost for top-app on kernels that still expose it.
+        attempt("/dev/stune/top-app/schedtune.boost", if (enabled) "10" else "0")
+        attempt("/dev/stune/top-app/schedtune.prefer_idle", v)
+        // 4) Scheduler latency tuning.
+        val tuning = if (enabled) {
+            listOf(
+                "/proc/sys/kernel/sched_latency_ns" to "6000000",
+                "/proc/sys/kernel/sched_min_granularity_ns" to "750000",
+                "/proc/sys/kernel/sched_migration_cost_ns" to "500000",
+                "/proc/sys/kernel/sched_nr_migrate" to "128"
+            )
+        } else {
+            listOf(
+                "/proc/sys/kernel/sched_latency_ns" to "24000000",
+                "/proc/sys/kernel/sched_min_granularity_ns" to "3000000",
+                "/proc/sys/kernel/sched_migration_cost_ns" to "500000",
+                "/proc/sys/kernel/sched_nr_migrate" to "32"
+            )
+        }
+        for ((path, value) in tuning) attempt(path, value)
+        // 5) Touch report-rate bump candidates (Xiaomi touch drivers).
+        attempt("/sys/class/touch/touch_dev/bump_sample_rate", v)
+        attempt("/sys/devices/virtual/touch/touch_dev/bump_sample_rate", v)
+        AppLog.log("game", "frameBoost=$enabled node ok=$okCount/$tried")
         return okCount > 0
     }
 
@@ -1005,6 +1016,14 @@ object KernelRepository {
         sb.append("swappiness=${state.swappiness}\n")
         val tweaks = readSystemTweaks()
         sb.append("systemTweaks=$tweaks\n")
+        listOf(
+            "/dev/cpuctl/top-app/cpu.uclamp.min",
+            "/dev/cpuctl/top-app/cpu.uclamp.latency_sensitive",
+            "/dev/stune/top-app/schedtune.boost",
+            "/proc/sys/walt/sched_boost",
+            "/sys/module/migt/parameters/frame_boost_enable",
+            "/sys/class/touch/touch_dev/bump_sample_rate"
+        ).forEach { node -> sb.append("$node=${RootShell.read(node)}\n") }
         sb.append("power_supply=${RootShell.listDir("/sys/class/power_supply")}\n")
         bypassCandidates.keys.forEach { node ->
             sb.append("$node=${RootShell.read(node)}\n")

@@ -1022,10 +1022,12 @@ private fun KernelTweakScreen() {
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Column(Modifier.weight(1f)) {
-                                Text("Frame Boost (migt/metis)", fontWeight = FontWeight.Bold)
+                                Text("Frame Boost Poco F7", fontWeight = FontWeight.Bold)
                                 Text(
-                                    "frame_boost + flt_preboost target 120 FPS, " +
-                                        "mi_fboost, dan sched_boost WALT."
+                                    "Berlapis: uclamp top-app 25% + latency " +
+                                        "sensitive, schedtune boost, tuning " +
+                                        "scheduler latency, touch bump, dan " +
+                                        "migt/metis bila kernel mendukung."
                                 )
                             }
                             Switch(

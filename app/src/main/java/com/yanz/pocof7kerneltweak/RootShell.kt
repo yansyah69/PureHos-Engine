@@ -18,7 +18,7 @@ import java.io.OutputStreamWriter
  * commands, only validated sysfs/procfs paths and simple values.
  */
 object RootShell {
-    private val allowedPath = Regex("^/(sys|proc/sys)/[A-Za-z0-9_./-]+$")
+    private val allowedPath = Regex("^/(sys|proc/sys|dev/cpuctl|dev/stune)/[A-Za-z0-9_./-]+$")
     private val allowedValue = Regex("^[A-Za-z0-9_.-]+$")
     private const val MARKER = "__PUREHOS_END__"
     private const val TIMEOUT_MS = 15000L
