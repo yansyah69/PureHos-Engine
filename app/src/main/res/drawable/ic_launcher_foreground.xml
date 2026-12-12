@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- speed lines -->
+    <path
+        android:fillColor="#22D3EE"
+        android:pathData="M14,44 L30,44 L30,49 L14,49 Z" />
+    <path
+        android:fillColor="#7C3AED"
+        android:pathData="M10,55 L30,55 L30,60 L10,60 Z" />
+    <!-- letter P with counter -->
+    <path
+        android:fillColor="#EDE9FE"
+        android:fillType="evenOdd"
+        android:pathData="M36,82 L36,26 L60,26 C74,26 84,35 84,48 C84,61 74,70 60,70 L48,70 L48,82 Z
+                          M48,37 L48,59 L59,59 C66,59 71,54 71,48 C71,42 66,37 59,37 Z" />
+    <!-- engine bolt -->
+    <path
+        android:fillColor="#22D3EE"
+        android:pathData="M62,58 L48,84 L58,84 L54,96 L74,68 L63,68 L70,58 Z" />
+</vector>
