@@ -1029,8 +1029,8 @@ private fun KernelTweakScreen() {
                                 Text("Mode Game", fontWeight = FontWeight.Bold)
                                 Text(
                                     "Profil Performa + thermal gaming + frame boost " +
-                                        "migt/metis, terinspirasi Pentas (Yasvara) " +
-                                        "untuk onyx. Matikan untuk kembali ke Seimbang."
+                                        "uclamp/WALT untuk kernel DumpC2J kamu. " +
+                                        "Matikan untuk kembali ke Seimbang."
                                 )
                             }
                             Switch(

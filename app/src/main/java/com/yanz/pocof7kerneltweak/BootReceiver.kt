@@ -9,18 +9,32 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
         val lockEnabled = KernelRepository.frequencyLockEnabled(context)
-        if (!KernelRepository.applyOnBoot(context) && !lockEnabled) return
         val profile = KernelRepository.lastProfile(context)
         val pending = goAsync()
         thread {
             try {
                 // Give the system and root manager a moment to settle.
                 Thread.sleep(5000)
+                val appContext = context.applicationContext
                 if (profile != null && KernelRepository.applyOnBoot(context)) {
-                    KernelRepository.applyProfile(context.applicationContext, profile)
+                    KernelRepository.applyProfile(appContext, profile)
+                }
+                // Lab/Game switches stay saved ON across reboot while
+                // their kernel nodes reset to stock; re-apply them so
+                // the UI never claims a tweak that is not active.
+                KernelRepository.reapplySavedTweaks(appContext)
+                if (KernelRepository.hudEnabled(context)) {
+                    try {
+                        context.startService(
+                            Intent(context, GameHudService::class.java)
+                        )
+                    } catch (_: Exception) {
+                        // Background service start may be blocked; the
+                        // HUD switch in the app restarts it.
+                    }
                 }
                 if (lockEnabled) {
-                    KernelRepository.applyLockedFrequencies(context.applicationContext)
+                    KernelRepository.applyLockedFrequencies(appContext)
                     try {
                         val serviceIntent = Intent(
                             context, FrequencyLockService::class.java

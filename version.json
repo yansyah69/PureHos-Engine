@@ -1,6 +1,6 @@
 {
-  "versionName": "1.4.2",
-  "versionCode": 25,
-  "apkUrl": "https://github.com/yansyah69/PureHos-Engine/releases/download/v1.4.2/PureHosEngine-v1.4.2.apk",
-  "notes": "Kartu Keamanan menampilkan modul root terpasang."
+  "versionName": "1.4.3",
+  "versionCode": 26,
+  "apkUrl": "https://github.com/yansyah69/PureHos-Engine/releases/download/v1.4.3/PureHosEngine-v1.4.3.apk",
+  "notes": "Perbaikan arbitrase node boost bersama dan reapply Lab/Mode Game/HUD setelah reboot."
 }

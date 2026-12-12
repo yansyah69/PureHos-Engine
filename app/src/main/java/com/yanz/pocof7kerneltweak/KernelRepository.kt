@@ -304,19 +304,32 @@ object KernelRepository {
 
     fun frameBoostEnabled(context: Context): Boolean =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getBoolean("frame_boost", true)
+            // Default follows Game Mode so a fresh install does not show
+            // Frame Boost ON before anything was ever applied.
+            .getBoolean("frame_boost", gameModeEnabled(context))
 
     fun setFrameBoost(context: Context, enabled: Boolean): Boolean {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putBoolean("frame_boost", enabled).apply()
-        return writeFrameBoost(enabled)
+        return writeSharedBoost(context)
     }
 
-    private fun writeFrameBoost(enabled: Boolean): Boolean {
-        // Proven on yanz's DumpC2J + HyperOS vendor modules (diagnostic
-        // 2026-12-12): walt sched_boost and uclamp top-app write fine;
-        // migt/metis/stune/sched_latency/touch nodes do not exist here.
-        val v = if (enabled) "1" else "0"
+    /**
+     * Frame Boost, Input Boost and Touch Turbo share the same kernel
+     * nodes (walt sched_boost, touch uclamp). Writing them per-switch
+     * meant turning one OFF silently killed the others while their
+     * switches still showed ON, so the effective value is computed
+     * from all three saved choices here.
+     * Proven on yanz's DumpC2J + HyperOS vendor modules (diagnostic
+     * 2026-12-12): walt sched_boost and uclamp write fine;
+     * migt/metis/stune/sched_latency nodes do not exist here.
+     */
+    private fun writeSharedBoost(context: Context): Boolean {
+        val frame = frameBoostEnabled(context)
+        val input = labEnabled(context, "input")
+        val touch = labEnabled(context, "touch")
+        val schedBoost = frame || input
+        val touchBoost = frame || input || touch
         var okCount = 0
         var tried = 0
         fun attempt(path: String, value: String) {
@@ -328,12 +341,22 @@ object KernelRepository {
                 AppLog.log("game", "boost tidak ada/gagal: $path")
             }
         }
-        attempt("/proc/sys/walt/sched_boost", v)
-        attempt("/dev/cpuctl/top-app/cpu.uclamp.min", if (enabled) "25" else "0")
-        attempt("/dev/cpuctl/top-app/cpu.uclamp.latency_sensitive", v)
-        attempt("/dev/cpuctl/touch/cpu.uclamp.min", if (enabled) "10" else "0")
-        attempt("/dev/cpuctl/touch/cpu.uclamp.latency_sensitive", v)
-        AppLog.log("game", "frameBoost=$enabled node ok=$okCount/$tried")
+        attempt("/proc/sys/walt/sched_boost", if (schedBoost) "1" else "0")
+        attempt("/dev/cpuctl/top-app/cpu.uclamp.min", if (frame) "25" else "0")
+        attempt(
+            "/dev/cpuctl/top-app/cpu.uclamp.latency_sensitive",
+            if (frame) "1" else "0"
+        )
+        attempt("/dev/cpuctl/touch/cpu.uclamp.min", if (touchBoost) "10" else "0")
+        attempt(
+            "/dev/cpuctl/touch/cpu.uclamp.latency_sensitive",
+            if (touchBoost) "1" else "0"
+        )
+        AppLog.log(
+            "game",
+            "sharedBoost frame=$frame input=$input touch=$touch " +
+                "node ok=$okCount/$tried"
+        )
         return okCount > 0
     }
 
@@ -349,7 +372,13 @@ object KernelRepository {
     fun setLabToggle(context: Context, key: String, enabled: Boolean): Boolean {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
             .edit().putBoolean("lab_$key", enabled).apply()
-        val v = if (enabled) "1" else "0"
+        // Input/Touch share nodes with Frame Boost; arbitrate instead
+        // of writing the shared nodes directly.
+        if (key == "input" || key == "touch") {
+            val ok = writeSharedBoost(context)
+            AppLog.log("lab", "$key enabled=$enabled sharedBoost ok=$ok")
+            return ok
+        }
         val nodes: List<Pair<String, String>> = when (key) {
             "gpu" -> listOf(
                 // force_bus/clk/rail_on do not exist on this kernel
@@ -370,13 +399,6 @@ object KernelRepository {
                 "/sys/devices/system/cpu/cpu$cpu/core_ctl/enable" to
                     if (enabled) "0" else "1"
             }
-            "input" -> listOf(
-                // cpu_boost module absent; walt sched_boost + touch
-                // uclamp are the working input-latency levers here.
-                "/proc/sys/walt/sched_boost" to v,
-                "/dev/cpuctl/touch/cpu.uclamp.min" to if (enabled) "10" else "0",
-                "/dev/cpuctl/touch/cpu.uclamp.latency_sensitive" to v
-            )
             "io" -> listOf("sda", "sdb", "sdc", "sdd", "sde", "sdf").flatMap { dev ->
                 listOf(
                     "/sys/block/$dev/queue/read_ahead_kb" to
@@ -401,10 +423,6 @@ object KernelRepository {
                 "/proc/sys/vm/dirty_expire_centisecs" to
                     if (enabled) "1500" else "3000",
                 "/proc/sys/kernel/sched_schedstats" to if (enabled) "0" else "1"
-            )
-            "touch" -> listOf(
-                "/dev/cpuctl/touch/cpu.uclamp.min" to if (enabled) "10" else "0",
-                "/dev/cpuctl/touch/cpu.uclamp.latency_sensitive" to v
             )
             else -> emptyList()
         }
@@ -453,10 +471,12 @@ object KernelRepository {
             AppLog.log("game", "Mode Game ON profile=$profileOk thermal=$thermalOk boost=$boostOk")
             profileOk && thermalOk && boostOk
         } else {
-            // Raw writes only: keep the user's saved sconfig/frame-boost
-            // choices so turning Game Mode back on restores them.
+            // Keep the user's saved sconfig choice for the next Game
+            // Mode session. Boost nodes follow the standalone Frame
+            // Boost / Input / Touch switches, so turning Game Mode off
+            // no longer kills a boost the user enabled separately.
             writeThermalSconfig(0)
-            writeFrameBoost(false)
+            writeSharedBoost(context)
             prefs.getString("pre_game_locked", null)?.let { raw ->
                 val restored = raw.split(";").mapNotNull { entry ->
                     val parts = entry.split("=")
@@ -474,6 +494,22 @@ object KernelRepository {
             AppLog.log("game", "Mode Game OFF ok=$ok")
             ok
         }
+    }
+
+    /**
+     * Kernel nodes reset at reboot while the switches stay saved ON,
+     * so re-apply every saved Lab/Game choice at boot; otherwise the
+     * UI claims tweaks are active when the kernel is back to stock.
+     */
+    fun reapplySavedTweaks(context: Context) {
+        listOf("gpu", "cpu", "core", "io", "net", "vm").forEach { key ->
+            if (labEnabled(context, key)) setLabToggle(context, key, true)
+        }
+        writeSharedBoost(context)
+        if (gameModeEnabled(context)) {
+            writeThermalSconfig(thermalSconfig(context))
+        }
+        AppLog.log("boot", "saved Lab/Game tweaks re-applied")
     }
 
     fun gamePackages(context: Context): List<String> =

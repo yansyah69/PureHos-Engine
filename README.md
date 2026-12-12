@@ -9,6 +9,14 @@ Poco F7 yang sudah di-root, termasuk ROM HyperOS Global.
 > whitelist path, validasi nilai, backup nilai asli, dan tombol pulihkan.
 > Tetap siapkan backup dan cara masuk recovery/fastboot sebelum bereksperimen.
 
+## Fitur v1.4.3
+
+- v1.4.3: Frame Boost, Input Boost, dan Touch Turbo kini berbagi node
+  kernel lewat satu arbitrase, jadi mematikan satu switch tidak lagi
+  membunuh boost lain yang masih ON. Pilihan Lab, Mode Game, dan HUD
+  yang tersimpan ON diterapkan ulang setelah reboot (node kernel reset
+  ke stok saat boot), dan default Frame Boost mengikuti Mode Game.
+
 ## Fitur v1.4.2
 
 - Deteksi status root (`su`), SELinux, model perangkat, ROM (`Build.DISPLAY`),
