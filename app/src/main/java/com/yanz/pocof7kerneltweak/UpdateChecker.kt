@@ -68,7 +68,7 @@ object UpdateChecker {
     }
 
     /** Downloads the APK to cache and opens the system installer. IO only. */
-    fun downloadAndInstall(context: Context, info: UpdateInfo): Boolean {
+    fun downloadAndInstall(context: Context, info: UpdateInfo): String {
         return try {
             val dir = File(context.cacheDir, "updates").apply { mkdirs() }
             val apk = File(dir, "PureHosEngine-v${info.versionName}.apk")
@@ -76,6 +76,8 @@ object UpdateChecker {
             connection.connectTimeout = 15000
             connection.readTimeout = 60000
             connection.instanceFollowRedirects = true
+            if (connection.responseCode == 404) return "not_ready"
+            if (connection.responseCode !in 200..299) return "failed"
             connection.inputStream.use { input ->
                 apk.outputStream().use { output -> input.copyTo(output) }
             }
@@ -91,11 +93,11 @@ object UpdateChecker {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             }
             context.startActivity(intent)
-            true
+            "ok"
         } catch (e: Exception) {
             AppLog.init(context)
             AppLog.log("update", "Unduh pembaruan gagal: ${e.message}")
-            false
+            "failed"
         }
     }
 }

@@ -1020,13 +1020,17 @@ private fun KernelTweakScreen() {
                             Button(onClick = {
                                 scope.launch {
                                     message = "Mengunduh PureHos Engine v${info.versionName}..."
-                                    val ok = withContext(Dispatchers.IO) {
+                                    val result = withContext(Dispatchers.IO) {
                                         UpdateChecker.downloadAndInstall(context, info)
                                     }
-                                    message = if (ok) {
-                                        "APK terunduh, konfirmasi install di layar berikutnya."
-                                    } else {
-                                        "Unduhan gagal. Periksa koneksi lalu coba lagi."
+                                    message = when (result) {
+                                        "ok" -> "APK terunduh, konfirmasi install " +
+                                            "di layar berikutnya."
+                                        "not_ready" -> "Release v${info.versionName} " +
+                                            "masih dibangun GitHub Actions. Tunggu " +
+                                            "1-2 menit lalu tekan Unduh lagi."
+                                        else -> "Unduhan gagal. Periksa koneksi " +
+                                            "lalu coba lagi."
                                     }
                                 }
                             }) { Text("Unduh & install v${info.versionName}") }
