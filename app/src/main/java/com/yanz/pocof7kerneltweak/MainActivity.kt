@@ -111,6 +111,8 @@ private fun KernelTweakScreen() {
     var logText by remember { mutableStateOf("(log belum dimuat)") }
     var showLog by remember { mutableStateOf(false) }
     var showAllThermal by remember { mutableStateOf(false) }
+    var updateInfo by remember { mutableStateOf<UpdateChecker.UpdateInfo?>(null) }
+    var updateChecked by remember { mutableStateOf(false) }
     var diagnosticFile by remember { mutableStateOf<File?>(null) }
     val clipboard = LocalClipboardManager.current
     var frequencyLock by remember {
@@ -791,6 +793,61 @@ private fun KernelTweakScreen() {
                             }
                         }
                         }
+                    }
+
+                                        SectionCard("Pembaruan") {
+                        InfoRow(
+                            "Versi terpasang",
+                            "v${UpdateChecker.currentVersionName(context)}"
+                        )
+                        val info = updateInfo
+                        if (info != null &&
+                            info.versionCode > UpdateChecker.currentVersionCode(context)
+                        ) {
+                            Text(
+                                "Versi baru v${info.versionName} tersedia. ${info.notes}",
+                                fontWeight = FontWeight.Bold
+                            )
+                            Spacer(Modifier.height(8.dp))
+                            Button(onClick = {
+                                scope.launch {
+                                    message = "Mengunduh PureHos Engine v${info.versionName}..."
+                                    val ok = withContext(Dispatchers.IO) {
+                                        UpdateChecker.downloadAndInstall(context, info)
+                                    }
+                                    message = if (ok) {
+                                        "APK terunduh, konfirmasi install di layar berikutnya."
+                                    } else {
+                                        "Unduhan gagal. Periksa koneksi lalu coba lagi."
+                                    }
+                                }
+                            }) { Text("Unduh & install v${info.versionName}") }
+                        } else if (updateChecked) {
+                            Text("Sudah versi terbaru dari repo GitHub.")
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        OutlinedButton(onClick = {
+                            scope.launch {
+                                message = "Memeriksa pembaruan di GitHub..."
+                                val result = withContext(Dispatchers.IO) {
+                                    UpdateChecker.check()
+                                }
+                                updateInfo = result
+                                updateChecked = true
+                                message = when {
+                                    result == null ->
+                                        "Gagal memeriksa pembaruan. Periksa koneksi internet."
+                                    result.versionCode >
+                                        UpdateChecker.currentVersionCode(context) ->
+                                        "Pembaruan v${result.versionName} tersedia."
+                                    else -> "Sudah versi terbaru."
+                                }
+                            }
+                        }) { Text("Cek pembaruan") }
+                        Text(
+                            "Update tersinkron dari repo yansyah69/PureHos-Engine. " +
+                                "Android tetap meminta konfirmasi sebelum install."
+                        )
                     }
 
                     SectionCard("Keamanan") {
