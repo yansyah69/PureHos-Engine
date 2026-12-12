@@ -1,6 +1,6 @@
 {
-  "versionName": "0.8.1",
-  "versionCode": 13,
-  "apkUrl": "https://github.com/yansyah69/PureHos-Engine/releases/download/v0.8.1/PureHosEngine-v0.8.1.apk",
-  "notes": "Notifikasi menampilkan persen baterai, CPU, suhu, daya Watt, dan kecepatan charger."
+  "versionName": "0.9.0",
+  "versionCode": 14,
+  "apkUrl": "https://github.com/yansyah69/PureHos-Engine/releases/download/v0.9.0/PureHosEngine-v0.9.0.apk",
+  "notes": "Tampilan liquid glass dan tanda profil aktif."
 }

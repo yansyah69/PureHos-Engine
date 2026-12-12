@@ -9,7 +9,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.background
@@ -58,6 +62,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -79,8 +85,18 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) {
-                Surface(modifier = Modifier.fillMaxSize()) {
+            MaterialTheme(
+                colorScheme = darkColorScheme(
+                    primary = Color(0xFF67E8F9),
+                    onPrimary = Color(0xFF06202B),
+                    secondary = Color(0xFFC4B5FD),
+                    background = Color.Transparent,
+                    surface = Color(0x14FFFFFF),
+                    onSurface = Color(0xFFF4F7FF),
+                    onBackground = Color(0xFFF4F7FF)
+                )
+            ) {
+                LiquidGlassBackground {
                     KernelTweakScreen()
                 }
             }
@@ -97,6 +113,9 @@ private fun KernelTweakScreen() {
     var loading by remember { mutableStateOf(true) }
     var message by remember { mutableStateOf<String?>(null) }
     var confirmProfile by remember { mutableStateOf<Profile?>(null) }
+    var activeProfile by remember {
+        mutableStateOf(KernelRepository.lastProfile(context))
+    }
     var swappiness by remember { mutableFloatStateOf(60f) }
     var applyOnBoot by remember { mutableStateOf(KernelRepository.applyOnBoot(context)) }
     val monitorSamplesState = remember { mutableStateOf<List<MonitorSample>>(emptyList()) }
@@ -207,7 +226,11 @@ private fun KernelTweakScreen() {
                     val current = state
                     if (current != null) {
                         runAction("Profil ${profile.label} diterapkan.") {
-                            KernelRepository.applyProfile(context, profile, current) > 0
+                            val ok = KernelRepository.applyProfile(
+                                context, profile, current
+                            ) > 0
+                            if (ok) activeProfile = profile
+                            ok
                         }
                     }
                 }) { Text("Terapkan") }
@@ -219,7 +242,15 @@ private fun KernelTweakScreen() {
     }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text("PureHos Engine") }) }
+        containerColor = Color.Transparent,
+        topBar = {
+            TopAppBar(
+                title = { Text("PureHos Engine", fontWeight = FontWeight.Bold) },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = Color.Transparent
+                )
+            )
+        }
     ) { padding ->
         Column(
             modifier = Modifier
@@ -434,31 +465,71 @@ private fun KernelTweakScreen() {
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Profile.entries.forEach { profile ->
-                                Button(
-                                    modifier = Modifier.weight(1f),
-                                    contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
-                                    enabled = current.rootAvailable,
-                                    onClick = {
-                                        if (profile == Profile.PERFORMANCE) {
-                                            confirmProfile = profile
-                                        } else {
-                                            runAction("Profil ${profile.label} diterapkan.") {
-                                                KernelRepository.applyProfile(
-                                                    context, profile, current
-                                                ) > 0
-                                            }
+                                val selected = profile == activeProfile
+                                val onClick = {
+                                    if (profile == Profile.PERFORMANCE) {
+                                        confirmProfile = profile
+                                    } else {
+                                        runAction("Profil ${profile.label} diterapkan.") {
+                                            val ok = KernelRepository.applyProfile(
+                                                context, profile, current
+                                            ) > 0
+                                            if (ok) activeProfile = profile
+                                            ok
                                         }
                                     }
-                                ) {
-                                    Text(
-                                        profile.label,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        fontSize = 13.sp
-                                    )
+                                }
+                                if (selected) {
+                                    Button(
+                                        modifier = Modifier.weight(1f),
+                                        contentPadding = PaddingValues(
+                                            horizontal = 4.dp, vertical = 10.dp
+                                        ),
+                                        enabled = current.rootAvailable,
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = Color(0xFF22D3EE),
+                                            contentColor = Color(0xFF06202B)
+                                        ),
+                                        shape = RoundedCornerShape(50),
+                                        onClick = onClick
+                                    ) {
+                                        Text(
+                                            "✓ ${profile.label}",
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                } else {
+                                    OutlinedButton(
+                                        modifier = Modifier.weight(1f),
+                                        contentPadding = PaddingValues(
+                                            horizontal = 4.dp, vertical = 10.dp
+                                        ),
+                                        enabled = current.rootAvailable,
+                                        border = BorderStroke(
+                                            1.dp, Color.White.copy(alpha = 0.35f)
+                                        ),
+                                        shape = RoundedCornerShape(50),
+                                        onClick = onClick
+                                    ) {
+                                        Text(
+                                            profile.label,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            fontSize = 13.sp
+                                        )
+                                    }
                                 }
                             }
                         }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            activeProfile?.let {
+                                "Profil aktif: ${it.label} ✓"
+                            } ?: "Belum ada profil yang dipilih."
+                        )
                         Spacer(Modifier.height(12.dp))
                         OutlinedButton(
                             enabled = current.rootAvailable && KernelRepository.hasBackup(context),
@@ -1035,9 +1106,14 @@ private fun ChartLegend(series: List<ChartSeries>) {
 private fun SectionCard(title: String, content: @Composable () -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(28.dp),
+        colors = CardDefaults.cardColors(
+            containerColor = Color.White.copy(alpha = 0.08f)
+        ),
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.18f)),
         elevation = CardDefaults.cardElevation(defaultElevation = 0.dp)
     ) {
-        Column(Modifier.padding(16.dp)) {
+        Column(Modifier.padding(18.dp)) {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
             Spacer(Modifier.height(12.dp))
             content()
@@ -1233,4 +1309,68 @@ private fun MonitoringSection(
                             )
                         }
                     }
+}
+
+
+/**
+ * Liquid-glass backdrop: deep gradient with soft cyan/violet/pink glows.
+ * Cards above it use translucent white + a hairline border, which reads
+ * as frosted glass without the cost of real backdrop blur while scrolling.
+ */
+@Composable
+private fun LiquidGlassBackground(content: @Composable () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    colors = listOf(
+                        Color(0xFF050816),
+                        Color(0xFF0B1026),
+                        Color(0xFF160B2E),
+                        Color(0xFF050816)
+                    )
+                )
+            )
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFF22D3EE).copy(alpha = 0.38f),
+                        Color.Transparent
+                    ),
+                    center = Offset(size.width * 0.92f, size.height * 0.06f),
+                    radius = size.width * 0.85f
+                ),
+                radius = size.width * 0.85f,
+                center = Offset(size.width * 0.92f, size.height * 0.06f)
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFF7C3AED).copy(alpha = 0.42f),
+                        Color.Transparent
+                    ),
+                    center = Offset(size.width * 0.05f, size.height * 0.38f),
+                    radius = size.width * 0.9f
+                ),
+                radius = size.width * 0.9f,
+                center = Offset(size.width * 0.05f, size.height * 0.38f)
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFFEC4899).copy(alpha = 0.26f),
+                        Color.Transparent
+                    ),
+                    center = Offset(size.width * 0.85f, size.height * 0.82f),
+                    radius = size.width * 0.8f
+                ),
+                radius = size.width * 0.8f,
+                center = Offset(size.width * 0.85f, size.height * 0.82f)
+            )
+        }
+        content()
+    }
 }
